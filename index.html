@@ -130,6 +130,11 @@
   .gtab span{font-size:30px} .gtab b{font-size:15px} .gtab small{font-size:11px;color:var(--muted)}
   .gtab.on{border-color:var(--brand);background:var(--brand-2);box-shadow:0 0 0 3px rgba(31,138,91,.15)}
   .gtab.sm{flex-direction:row;justify-content:center;padding:10px;gap:6px} .gtab.sm span{font-size:18px} .gtab.sm b{font-size:13px}
+  .demobar{flex:none;align-items:center;justify-content:space-between;gap:10px;background:var(--accent);color:#fff;font-size:13px;font-weight:600;padding:8px 16px}
+  .demobar button{background:#fff;color:#b04e0e;border:0;border-radius:99px;padding:6px 14px;font-weight:700;font-size:13px;min-height:32px;cursor:pointer}
+  .who{display:grid;gap:8px}
+  .who button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;text-align:left;min-height:52px}
+  .who button span{width:34px;height:34px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;flex:none}
   .linkbtn{display:block;width:100%;margin-top:12px;background:none;border:0;color:var(--brand);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
   .chips{display:flex;flex-wrap:wrap;gap:6px}
   .chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;min-width:38px;padding:8px 12px;font-weight:600;cursor:pointer;font-family:inherit}
@@ -177,6 +182,7 @@
 <body>
 <div class="phone">
   <div class="status"><span id="clock">9:41</span><span>●●● 100%</span></div>
+  <div id="demoBar" class="demobar" style="display:none"><span>Sample data: nothing you do here is saved</span><button onclick="exitDemo()">Exit</button></div>
   <header class="top"><h1 id="title">Today</h1><p id="subtitle"></p></header>
 
   <main>
@@ -324,8 +330,17 @@
       <label class="f">Foods you love</label><input id="likes">
       <label class="f">Medications / health notes</label><input id="medical">
       <button class="btn" style="margin-top:14px" onclick="saveProfile()">Save & recalculate my plan</button>
-      <button class="btn ghost" style="margin-top:8px" onclick="startWizard(0)">Re-run guided setup</button>
-      <div class="row" style="margin-top:8px"><button class="btn sm ghost" style="flex:1" onclick="ask('Replace your data with sample data?',()=>{loadDemo();render();toast('Sample data loaded')})">Load sample data</button><button class="btn sm ghost" style="flex:1;color:var(--fat);border-color:var(--fat)" onclick="resetApp()">Erase all data</button></div>
+      <button class="btn ghost" style="margin-top:8px" onclick="startWizard(0,true)">Re-run guided setup</button>
+    </div>
+    <div class="card" id="acct">
+      <h3>Your profile on this phone</h3>
+      <p class="small muted" style="margin:-4px 0 10px">Everything you enter saves automatically on this phone. Next time you open Nourish it goes straight to your data, with no login.</p>
+      <div class="row"><button class="btn sm ghost" style="flex:1" onclick="logOut()">Switch person</button><button class="btn sm ghost" style="flex:1" onclick="exploreDemo()">See sample data</button></div>
+      <h3 style="margin-top:16px">Move your data</h3>
+      <p class="small muted" style="margin:-4px 0 8px">Copy a backup code to move your data to another phone or browser, or to the home-screen app.</p>
+      <textarea id="bkBox" rows="2" placeholder="Paste a backup code here to restore" style="font-size:16px"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn sm" style="flex:1" onclick="copyBackup()">Copy backup code</button><button class="btn sm ghost" style="flex:1" onclick="restoreBackup()">Restore</button></div>
+      <button class="btn sm ghost" style="width:100%;margin-top:14px;color:var(--fat);border-color:var(--fat)" onclick="resetApp()">Delete my profile</button>
     </div>
     <p class="demo-note">Not medical advice. Check targets with a doctor or dietitian, especially with medical conditions.</p>
   </section>
@@ -353,11 +368,24 @@ const DEF = {
   weights:[], meals:{}, workouts:{}, water:{}, photos:[], planSeed:0
 };
 const BOOT=Object.assign(Object.fromEntries(new URLSearchParams(location.hash.slice(1))),window.NOURISH_BOOT||{});
-const KEY=BOOT.key||'nourish'; let MEM=null;
-const store={get(){try{return localStorage.getItem(KEY)}catch(e){return MEM}},set(v){try{localStorage.setItem(KEY,v)}catch(e){MEM=v}},clear(){try{localStorage.removeItem(KEY)}catch(e){}MEM=null}};
-let S; try{S=JSON.parse(store.get()||'null')||structuredClone(DEF)}catch(e){S=structuredClone(DEF)}
-S.profile=Object.assign({},DEF.profile,S.profile);
-const save=()=>store.set(JSON.stringify(S));
+const NS=BOOT.key||'nourish', MEMS={};
+const LS={get(k){try{const v=localStorage.getItem(k);return v==null&&k in MEMS?MEMS[k]:v}catch(e){return MEMS[k]??null}},
+  set(k,v){MEMS[k]=v;try{localStorage.setItem(k,v)}catch(e){}},del(k){delete MEMS[k];try{localStorage.removeItem(k)}catch(e){}}};
+const jget=(k,d)=>{try{return JSON.parse(LS.get(k)||'null')??d}catch(e){return d}};
+let USERS=jget(NS+'.users',[]), CUR=LS.get(NS+'.current');
+const saveUsers=()=>{LS.set(NS+'.users',JSON.stringify(USERS));CUR?LS.set(NS+'.current',CUR):LS.del(NS+'.current')};
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const normName=n=>String(n||'').trim().toLowerCase().replace(/\s+/g,' ');
+const findUser=n=>USERS.find(u=>normName(u.name)===normName(n));
+const fresh=()=>structuredClone(DEF);
+const loadUser=id=>{const o=jget(NS+'.u.'+id,null);const x=o&&o.profile?o:fresh();x.profile=Object.assign({},DEF.profile,x.profile);delete x.isDemo;return x};
+/* one-time move of data saved by the older single-user version (sample "Alex" data is dropped) */
+{const old=jget(NS,null);if(old){if(!old.isDemo&&old.profile&&old.profile.name&&old.program&&old.program.done&&!findUser(old.profile.name)){const id=newId();USERS.push({id,name:old.profile.name});LS.set(NS+'.u.'+id,JSON.stringify(old));CUR=id}LS.del(NS);saveUsers()}}
+if(CUR&&!USERS.some(u=>u.id===CUR)){CUR=null;saveUsers()}
+let S=CUR?loadUser(CUR):fresh();
+/* saves this person's data straight away, every change; sample data is never saved */
+const save=()=>{if(S.isDemo||!CUR)return;LS.set(NS+'.u.'+CUR,JSON.stringify(S));const u=USERS.find(x=>x.id===CUR);if(u&&S.profile.name&&u.name!==S.profile.name){u.name=S.profile.name;saveUsers()}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const $=id=>document.getElementById(id);
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)};
 
@@ -645,15 +673,18 @@ function wizSteps(){
   s.push('meals','diet','health','strict','summary');
   return s;
 }
-function startWizard(i=0){wiz={i};$('onboard').classList.add('show');renderWizard()}
+function startWizard(i=0,edit){wiz={i,edit:!!(edit&&CUR&&!S.isDemo)};$('onboard').classList.add('show');renderWizard()}
 function healthyRange(h){const m=(h/100)**2;return [r1(18.5*m),r1(24.9*m)]}
 function renderWizard(){
   const steps=wizSteps(), st=steps[wiz.i], p=S.profile, P=prog();
   const bmi=p.weight&&p.height?p.weight/((p.height/100)**2):22;
   let q='',sub='',body='';
-  if(st==='welcome'){q='';body=`
+  if(st==='welcome'){q='';const others=wiz.edit?[]:USERS.filter(u=>u.id!==CUR||!prog().done);body=`
     <div class="ob-hero"><div class="logo">🥗</div><h1>Nourish</h1><p>Snap your meals. Hit your numbers. Reach your goal.</p></div>
-    <label class="f">What should we call you?</label><input id="w_name" value="${esc(p.name)}" placeholder="Your first name" autocomplete="given-name">
+    ${others.length?`<div class="card" style="margin:0 0 6px"><h3>Welcome back</h3><p class="small muted" style="margin:-4px 0 10px">Tap your name to carry on where you left off.</p>
+      <div class="who">${others.map(u=>`<button data-uid="${esc(u.id)}"><span>${esc((u.name||'?').trim()[0]||'?').toUpperCase()}</span>${esc(u.name)}</button>`).join('')}</div></div>
+      <p class="small muted" style="text-align:center;margin:14px 0 0">New here? Set up your own profile below.</p>`:''}
+    <label class="f">${wiz.edit?'Your name':'What should we call you?'}</label><input id="w_name" value="${esc(p.name)}" placeholder="Your first name" autocomplete="given-name">
     <label class="f" style="margin-top:16px">Choose your goal</label>
     <div class="goaltabs">
       <button class="gtab ${p.goal==='lose'?'on':''}" data-g="lose"><span>🔥</span><b>Lose weight</b><small>Burn fat, keep muscle</small></button>
@@ -745,7 +776,7 @@ function renderWizard(){
     ${body}
     <div class="row ob-nav">${wiz.i?'<button class="btn ghost" onclick="wizMove(-1)">Back</button>':''}
       <button class="btn" id="wNext" onclick="wizMove(1)">${st==='welcome'?'Get started →':last?'Start my plan ✓':'Next'}</button></div>
-    ${st==='welcome'&&S.program&&S.program.done?'<button class="linkbtn" onclick="closeWizard()">Cancel</button>':''}
+    ${st==='welcome'&&CUR&&!S.isDemo&&S.program&&S.program.done?'<button class="linkbtn" onclick="closeWizard()">Cancel</button>':''}
     ${st==='welcome'?'<button class="linkbtn" style="margin-top:18px" onclick="exploreDemo()">👀 Just looking? Explore every page with sample data</button>':''}
   </div>`;
   if(st==='about')$('w_sex').value=p.sex||'m';
@@ -756,6 +787,7 @@ function renderWizard(){
     const k=b.dataset.k, v=NUM_KEYS.includes(k)?+b.dataset.v:b.dataset.v;
     (PROG_KEYS.includes(k)?S.program:p)[k]=v; save();
   });
+  O.querySelectorAll('[data-uid]').forEach(b=>b.onclick=()=>switchUser(b.dataset.uid));
   O.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{p.goal=b.dataset.g;p._name=$('w_name').value;save();renderWizard();$('w_name').value=p._name});
   O.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{p.units=b.dataset.u;O.querySelectorAll('[data-u]').forEach(x=>x.classList.toggle('on',x===b));save()});
   O.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{p.trainDays=+b.dataset.d;O.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x===b));save()});
@@ -775,10 +807,17 @@ function medWarnings(){
   return w;
 }
 function wizMove(d){
-  const steps=wizSteps(), st=steps[wiz.i], p=S.profile, imp=p.units==='imperial';
+  const steps=wizSteps(), st=steps[wiz.i];let p=S.profile;const imp=p.units==='imperial';
   const num=id=>{const v=$(id).value;return v===''?'':+v};
   if(d>0){
-    if(st==='welcome'){p.name=$('w_name').value.trim();if(!p.name)return toast('Please enter your name');if(!p.goal)return toast('Choose a goal')}
+    if(st==='welcome'){const nm=$('w_name').value.trim();if(!nm)return toast('Please enter your name');
+      const ex=findUser(nm);
+      if(!wiz.edit&&ex&&ex.id!==CUR){switchUser(ex.id,true);if(prog().done)return;return renderWizard()}
+      if(wiz.edit&&ex&&ex.id!==CUR)return toast('Someone on this phone already uses that name');
+      if(!p.goal)return toast('Choose a goal');
+      if(!wiz.edit&&(S.isDemo||CUR&&prog().done)){const g=p.goal;S=fresh();p=S.profile;p.goal=g;CUR=null}
+      p.name=nm;
+      if(!CUR){CUR=newId();USERS.push({id:CUR,name:nm});saveUsers()}}
     if(st==='about'){p.dob=$('w_dob').value;p.sex=$('w_sex').value;p.email=$('w_email').value.trim();
       if(!p.dob)return toast('Please enter your date of birth');
       p.age=Math.floor((Date.now()-new Date(p.dob))/(365.25*864e5));if(p.age<13||p.age>100)return toast('Please check your date of birth');}
@@ -940,7 +979,7 @@ function renderPlan(){
     <button class="gtab sm ${g==='lose'?'on':''}" onclick="switchGoal('lose')"><span>🔥</span><b>Lose weight</b></button>
     <button class="gtab sm ${g==='gain'?'on':''}" onclick="switchGoal('gain')"><span>💪</span><b>Build muscle</b></button>
   </div>
-  ${g==='maintain'?'<p class="small muted" style="margin:-4px 0 10px;text-align:center">Currently on recomposition · <a style="color:var(--brand);cursor:pointer" onclick="startWizard(0)">change</a></p>':''}
+  ${g==='maintain'?'<p class="small muted" style="margin:-4px 0 10px;text-align:center">Currently on recomposition · <a style="color:var(--brand);cursor:pointer" onclick="startWizard(0,true)">change</a></p>':''}
   ${medWarnings().map(w=>`<div class="tip" style="border-color:var(--fat);background:var(--card)">⚠️ ${w}</div>`).join('')}
   ${fineTune(c)}
   <div class="card hero">
@@ -1009,7 +1048,7 @@ function renderPlan(){
   <div class="card">
     <h3>The science behind your plan</h3>
     ${SOURCES.map(([k,t,u])=>`<div class="small" style="margin-bottom:7px"><b>[${k}]</b> <a href="${u}" target="_blank" rel="noopener" style="color:var(--brand)">${t}</a></div>`).join('')}
-    <button class="btn ghost" style="margin-top:8px" onclick="startWizard(0)">Redo my setup</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="startWizard(0,true)">Redo my setup</button>
   </div>
   <p class="demo-note">Not medical advice. If you are pregnant, under 18, or have diabetes, kidney disease or a history of eating disorders, set targets with a doctor or dietitian.</p>`;
 }
@@ -1521,7 +1560,7 @@ $('bodyIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new Fil
 const SAMPLE_IMG='data:image/jpeg;base64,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';
 function loadDemo(){
   const iso=n=>ymd(Date.now()-n*864e5);
-  S=structuredClone(DEF); S.isDemo=true;
+  S=fresh(); S.isDemo=true;
   Object.assign(S.profile,{name:'Alex',dob:'1994-03-10',age:32,sex:'m',height:178,weight:84,goalW:76,waist:92,neck:38,steps:8500,activity:stepsToAct(8500),trainDays:4,sleep:7,goal:'lose',diet:'any',med:['none']});
   S.program=Object.assign({},DEF_PROGRAM,{done:true,pace:0.75,meals:4,tol:5,start:{d:iso(21),kg:85.8}});
   for(let i=21;i>=0;i--)S.weights.push({d:iso(i),kg:+(84+i*0.085+Math.sin(i*1.7)*0.25).toFixed(1)});
@@ -1543,15 +1582,26 @@ function loadDemo(){
   S.photos=[{d:iso(14),img:SAMPLE_IMG}].slice(0,0);
   save();
 }
-function resetApp(){ask('Erase all data on this device and start again?',doReset)}
-function doReset(){store.clear();S=structuredClone(DEF);save();location.hash='';closeSheet&&closeSheet();go('today');startWizard(0)}
-function exploreDemo(){loadDemo();closeWizard();go('today');toast('Exploring with sample data for "Alex"')}
+function switchUser(id,quiet){const u=USERS.find(x=>x.id===id);if(!u)return;CUR=id;saveUsers();S=loadUser(id);demoBar();
+  if(prog().done){closeWizard();go('today');render();toast('Welcome back, '+(S.profile.name||u.name)+'!')}
+  else{wiz={i:0};$('onboard').classList.add('show');renderWizard();if(!quiet)toast('Welcome back, '+u.name+'. Let\'s finish your setup')}}
+function logOut(){closeSheet&&closeSheet();CUR=null;saveUsers();S=fresh();demoBar();startWizard(0)}
+function resetApp(){ask(`Delete ${S.profile.name?S.profile.name+"'s":'this'} profile and all its data from this phone? Other people's profiles stay.`,doReset)}
+function doReset(){if(CUR){LS.del(NS+'.u.'+CUR);USERS=USERS.filter(u=>u.id!==CUR)}CUR=null;saveUsers();S=fresh();demoBar();closeSheet&&closeSheet();go('today');startWizard(0)}
+function exploreDemo(){loadDemo();demoBar();closeWizard();go('today');toast('Sample data: just looking, nothing is saved')}
+function exitDemo(){S=CUR?loadUser(CUR):fresh();demoBar();if(prog().done){go('today');render()}else startWizard(0)}
+function demoBar(){const b=$('demoBar');if(b)b.style.display=S.isDemo?'flex':'none'}
+function backupCode(){return btoa(unescape(encodeURIComponent(JSON.stringify(S))))}
+async function copyBackup(){if(S.isDemo)return toast('Exit sample data first');const c=backupCode();try{await navigator.clipboard.writeText(c);toast('Backup code copied. Paste it somewhere safe')}catch(e){$('bkBox').value=c;$('bkBox').select();toast('Select all and copy the code in the box')}}
+function restoreBackup(){const v=$('bkBox').value.trim();if(!v)return toast('Paste a backup code first');let o;try{o=JSON.parse(decodeURIComponent(escape(atob(v))))}catch(e){return toast('That backup code is not valid')}
+  if(!o||!o.profile||!o.profile.name)return toast('That backup code is not valid');
+  ask(`Restore ${o.profile.name}'s data on this phone?`,()=>{const ex=findUser(o.profile.name);const id=ex?ex.id:newId();if(!ex)USERS.push({id,name:o.profile.name});CUR=id;delete o.isDemo;S=o;S.profile=Object.assign({},DEF.profile,S.profile);saveUsers();save();demoBar();$('bkBox').value='';closeWizard();go('today');render();toast('Restored ✓')})}
 
 /* ---------- boot ---------- */
 function render(){if(!prog().done)return;renderToday();renderPlan();renderWorkouts();renderHealth()}
 setInterval(()=>{const c=$('sessClock');if(c&&S.active&&!restT){const s=Math.floor((Date.now()-S.active.start)/1000);c.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}},1000);
 $('clock').textContent=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}).replace(/\s?[AP]M/,'');
-if(BOOT.demo&&!(S.isDemo&&prog().done))loadDemo();
+if(BOOT.demo)loadDemo();demoBar();
 go(BOOT.tab||'today');
 if(!prog().done)startWizard(0);
 if(BOOT.wo){woTab=BOOT.wo;renderWorkouts()}
