@@ -135,6 +135,22 @@
   .who{display:grid;gap:8px}
   .who button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;text-align:left;min-height:52px}
   .who button span{width:34px;height:34px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;flex:none}
+  .shots{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+  .shot{position:relative;flex:none;width:96px;height:96px;border-radius:14px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
+  .shot img{width:100%;height:100%;object-fit:cover;display:block}
+  .shot button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+  .shot.add{display:grid;place-items:center;align-content:center;color:var(--brand);cursor:pointer;border-style:dashed;text-align:center}
+  .shot.add span{font-size:28px;line-height:1} .shot.add small{font-size:11px;font-weight:600}
+  .shot.scanning::after{content:'';position:absolute;left:0;right:0;height:30%;background:linear-gradient(180deg,transparent,rgba(31,138,91,.55),transparent);animation:sweep 1.6s ease-in-out infinite}
+  @keyframes sweep{from{top:-30%}to{top:100%}}
+  @media (prefers-reduced-motion:reduce){.shot.scanning::after{animation:none;top:35%}}
+  .fi{border-top:1px solid var(--line);padding:12px 0}
+  .fi:first-of-type{border-top:0}
+  .stp{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--brand);background:transparent;color:var(--brand);font-size:22px;font-weight:700;cursor:pointer;flex:none}
+  .seg.mini button{font-size:12px;padding:7px 4px}
+  .pflist{display:grid;gap:6px;margin-top:10px}
+  .pflist button{display:grid;grid-template-columns:32px minmax(0,1fr);column-gap:8px;text-align:left;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:inherit;cursor:pointer;min-height:48px}
+  .pflist button span{grid-row:span 2;font-size:22px;align-self:center} .pflist button b{font-size:15px} .pflist button small{color:var(--muted);font-size:12px}
   .linkbtn{display:block;width:100%;margin-top:12px;background:none;border:0;color:var(--brand);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
   .chips{display:flex;flex-wrap:wrap;gap:6px}
   .chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;min-width:38px;padding:8px 12px;font-weight:600;cursor:pointer;font-family:inherit}
@@ -244,21 +260,21 @@
         <label class="drop" for="photoCam">
           <div class="big">📸</div>
           <b>Take a photo of your meal</b>
-          <div class="small muted" style="margin-top:4px">Tip: shoot from ~45°, include a fork or hand for scale</div>
+          <div class="small muted" style="margin-top:4px">Whole plate in view · from about 45° · good light</div>
         </label>
         <div class="row" style="margin-top:10px">
-          <label class="btn ghost" for="photoIn" style="text-align:center">🖼️ Upload from gallery</label>
-          <button class="btn ghost" onclick="trySample()">🍽️ Try a sample</button>
+          <label class="btn ghost" for="photoIn" style="text-align:center">🖼️ From gallery</label>
+          <button class="btn ghost" onclick="trySample()">🍽️ See a sample</button>
         </div>
         <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
-        <input type="file" id="photoIn" accept="image/*" hidden>
+        <input type="file" id="photoIn" accept="image/*" multiple hidden>
       </div>
-      <label class="f">Optional note (helps accuracy)</label>
-      <input id="mealNote" placeholder="e.g. cooked in 1 tbsp olive oil, large plate">
+      <details class="small" style="margin-top:12px"><summary style="cursor:pointer;color:var(--brand);font-weight:600">Tips for the most accurate scan</summary>
+        <ul style="margin:8px 0 0;padding-left:18px;line-height:1.6"><li>Keep every katori, roti and side in the frame.</li><li>Add a second photo from another angle for a full thali.</li><li>A spoon or your hand in the shot helps judge size.</li><li>Lift a lid or roti stack if food is hidden, or mention it in the note.</li><li>Fix portions with − + after the scan. Nourish learns your usual portions.</li></ul></details>
     </div>
 
     <div id="analysis"></div>
-    <p class="demo-note">Demo AI: picks one of 4 sample dishes. Correct it with the chips above, edit grams or add foods. Real photo recognition is the next build step.</p>
+    <p class="demo-note">AI estimates can be off. Check portions before you log. Indian dishes use home-style recipe values (IFCT 2017); set the cooking style for restaurant food.</p>
   </section>
 
   <!-- ================= PROGRAM (goal + strict plan) ================= -->
@@ -341,6 +357,14 @@
       <textarea id="bkBox" rows="2" placeholder="Paste a backup code here to restore" style="font-size:16px"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn sm" style="flex:1" onclick="copyBackup()">Copy backup code</button><button class="btn sm ghost" style="flex:1" onclick="restoreBackup()">Restore</button></div>
       <button class="btn sm ghost" style="width:100%;margin-top:14px;color:var(--fat);border-color:var(--fat)" onclick="resetApp()">Delete my profile</button>
+    </div>
+    <div class="card" id="aiCard">
+      <h3>Food scanner AI</h3>
+      <p class="small muted" style="margin:-4px 0 10px">Photo scanning uses Claude. Paste your own Claude API key to switch it on. Each scan costs about 5–10 US cents on your Anthropic account.</p>
+      <div id="aiState" class="small" style="margin-bottom:8px"></div>
+      <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" style="font-size:16px">
+      <div class="row" style="margin-top:8px"><button class="btn sm" style="flex:1" onclick="saveAiKey()">Save key</button><button class="btn sm ghost" style="flex:1" onclick="removeAiKey()">Remove key</button></div>
+      <p class="small muted" style="margin:10px 0 0">Make a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:var(--brand)">platform.claude.com/settings/keys</a>. The key stays on this phone, is shared by every profile here, is never put in backup codes, and is sent only to Anthropic. Anyone using this phone can scan on your account, so remove it before lending the phone.</p>
     </div>
     <p class="demo-note">Not medical advice. Check targets with a doctor or dietitian, especially with medical conditions.</p>
   </section>
@@ -522,13 +546,173 @@ const FOOD={
   'Oats, dry':{k:379,p:13.2,c:67.7,f:6.5,fi:10.1,s:1,na:6,e:'🥣'},
   'Almonds':{k:579,p:21,c:21.6,f:49.9,fi:12.5,s:4.4,na:1,e:'🌰'},
 };
+/* ---------- Indian food table ----------
+   Per 100 g as eaten, home-style recipes. Values follow the Indian Food Composition
+   Tables (IFCT 2017, NIN) for ingredients and standard Indian recipes; restaurant
+   versions are handled by the cooking-style adjustment (STY) below.
+   name | emoji | k | p | c | f | fiber | sugar | sodium mg | unit | unit g | oily(1) | other names */
+const IND_SRC=`Roti / chapati|🫓|264|8.7|49|3.7|6.5|1.5|250|roti|40|0|phulka,chapathi,fulka,rotli
+Ghee roti|🫓|310|8|45|10.5|6|1.4|240|roti|45|0|butter roti,chapati with ghee
+Tandoori roti|🫓|270|9|52|2.5|6|1.5|330|roti|60|0|tandoori chapati
+Missi roti|🫓|280|11|44|6.5|7|1.5|330|roti|60|0|
+Bajra roti|🫓|300|8|55|5.5|9|1|150|roti|50|0|bajre ki roti,pearl millet roti
+Jowar roti / bhakri|🫓|290|9|60|2.5|8|1|150|roti|50|0|jowar bhakri,jolada rotti
+Makki ki roti|🫓|330|7|55|9|7|1|150|roti|70|0|maize roti
+Plain paratha|🫓|326|7.5|45|13|5|1.5|330|paratha|80|1|lachha paratha,parantha
+Aloo paratha|🫓|260|5.5|36|10.5|3.6|1.8|380|paratha|130|1|potato paratha
+Paneer paratha|🫓|290|10|32|13.5|3|1.5|380|paratha|130|1|
+Gobi paratha|🫓|240|5.5|33|9.5|4|2|360|paratha|120|1|cauliflower paratha
+Methi thepla|🫓|300|8|40|12|6|1.5|400|thepla|50|1|thepla
+Naan|🫓|290|9|50|5.6|2.2|3.5|470|naan|90|0|plain naan
+Butter naan|🫓|320|8.5|48|10|2|3.4|480|naan|100|0|
+Garlic naan|🫓|310|8.7|48|9|2.2|3|500|naan|100|0|
+Amritsari kulcha|🫓|300|7|42|11|2.5|2|450|kulcha|120|1|kulcha,stuffed kulcha
+Puri|🫓|370|7|45|18|3.5|1.5|300|puri|25|0|poori
+Bhatura|🫓|340|7.5|45|14.5|2|3|400|bhatura|80|0|bhature
+Pav (bread roll)|🍞|280|8.5|50|4.5|2.2|4|450|pav|40|0|pav,ladi pav,bun
+Plain dosa|🥞|168|3.9|29|3.7|1|0.5|330|dosa|90|0|dosai,sada dosa
+Masala dosa|🥞|180|3.8|26|6.8|2|1.5|380|dosa|200|1|
+Ghee roast / rava dosa|🥞|210|4|30|8|1.2|0.8|350|dosa|100|0|rava dosa,ghee roast dosa,paper dosa
+Idli|🍥|130|4|27|0.5|1.5|0.3|250|idli|40|0|idly
+Uttapam|🥞|160|4.5|27|4|2|1.5|340|uttapam|150|0|uthappam
+Medu vada|🍩|300|11|28|16|5|1|420|vada|50|0|vadai,uzhunnu vada
+Appam|🥞|140|2.5|28|2|1|2.5|150|appam|60|0|hoppers
+Pesarattu|🥞|150|8|22|3.5|4|1|280|pesarattu|100|0|moong dosa
+Jeera rice|🍚|165|3|28|4.5|0.8|0.2|250|katori|150|1|cumin rice,zeera rice
+Veg pulao|🍚|155|3.4|25|4.8|1.6|1|320|katori|150|1|pulav,vegetable pulao
+Veg biryani|🍛|160|3.5|24|5.5|1.8|1.5|380|plate|300|1|vegetable biryani
+Chicken biryani|🍛|180|9|21|6.5|1|1|420|plate|350|1|hyderabadi biryani,dum biryani,chicken dum biryani,hyderabadi chicken biryani
+Mutton biryani|🍛|200|9.5|20|9|1|1|430|plate|350|1|lamb biryani,gosht biryani
+Egg biryani|🍛|170|6.5|22|6|1|1|400|plate|300|1|anda biryani
+Khichdi|🍚|120|4.5|19|2.8|2.5|0.5|280|katori|200|1|khichri,moong dal khichdi
+Lemon rice|🍚|175|3|29|5.5|1.2|0.5|300|katori|150|1|chitranna,nimbu rice
+Curd rice|🍚|120|3.5|18|3.5|0.6|2.5|250|katori|200|0|thayir sadam,dahi chawal
+Tamarind rice|🍚|190|3.5|31|6|1.8|2.5|400|katori|150|1|puliyogare,puliyodarai
+Brown rice, cooked|🍚|112|2.6|23.5|0.9|1.8|0.4|5|katori|150|0|
+Veg fried rice|🍚|175|3.5|27|6|1.5|1.5|550|plate|250|1|fried rice
+Dal tadka|🍲|110|6.2|14|3.4|3.5|1.2|320|katori|150|1|toor dal,arhar dal,dal
+Moong dal fry|🍲|105|6.5|13.5|3|3.3|1|300|katori|150|1|yellow dal,dal fry
+Dal makhani|🍲|160|6.5|15|8.5|4.5|1.5|380|katori|150|1|maa ki dal,kali dal
+Chole / chana masala|🍲|155|7.5|20|5.5|6|2.5|380|katori|150|1|chole,chickpea curry,chana masala
+Rajma masala|🍲|140|7|18|4.8|6|1.8|340|katori|150|1|rajma,kidney bean curry
+Kala chana curry|🍲|150|8|20|4.5|7|1.5|330|katori|150|1|black chana
+Sambar|🍲|70|3.5|9.5|2|2.8|2|330|katori|150|1|sambhar
+Rasam|🍲|35|1.2|5.5|1|0.8|1.5|400|katori|150|0|saaru
+Kadhi pakora|🍲|125|4|10|7.5|1|3|380|katori|150|1|kadhi
+Sprouts salad / usal|🥗|90|6.5|14|1|3.5|2|150|katori|100|0|moong sprouts,sprouts chaat
+Misal|🍲|150|6.5|15|7|5|2.5|420|katori|200|1|misal pav usal
+Palak paneer|🥬|165|7.5|6|12.5|2.2|2|380|katori|150|1|saag paneer
+Paneer butter masala|🧀|245|8.5|9|19.5|1.5|4.5|450|katori|150|1|paneer makhani,butter paneer
+Kadai paneer|🧀|200|9|7|15.5|1.8|3.5|420|katori|150|1|karahi paneer,kadhai paneer
+Shahi paneer|🧀|250|8.5|9|20|1.2|4.5|420|katori|150|1|
+Matar paneer|🧀|175|8|9|12|2.8|3|380|katori|150|1|mutter paneer
+Paneer bhurji|🧀|230|13|6|17.5|1|2.5|380|katori|100|1|
+Paneer tikka|🧀|240|15|6|17.5|1.2|2.5|450|piece|30|1|
+Aloo gobi|🥔|105|2.5|11|6|2.7|2.5|300|katori|150|1|gobi aloo
+Aloo matar|🥔|115|3|14|5.5|3|2.5|320|katori|150|1|
+Jeera aloo|🥔|150|2.2|19|7.5|2|1|300|katori|150|1|aloo fry,potato fry
+Bhindi masala|🥒|120|2.5|9|8.5|3.5|2.5|300|katori|150|1|bhindi fry,okra
+Baingan bharta|🍆|105|2|9|7|3.5|4|300|katori|150|1|baingan,brinjal
+Mixed veg curry|🥘|110|2.8|10|6.5|3|3|320|katori|150|1|mix veg,sabzi
+Lauki / gourd sabzi|🥒|60|1.3|6|3.5|2|2.5|250|katori|150|1|ghiya,dudhi,tori,turai
+Cabbage poriyal / thoran|🥬|95|2.5|8|6|3|3|250|katori|150|1|thoran,poriyal,cabbage sabzi
+Avial|🥘|110|2.5|8|7.5|3|2.5|250|katori|150|1|aviyal
+Sarson ka saag|🥬|110|3.5|7|7.5|3.5|1.5|300|katori|150|1|saag
+Malai kofta|🥘|245|5.5|14|19|1.8|4|420|katori|150|1|kofta curry
+Dum aloo|🥔|150|2.5|17|8|2|3|350|katori|150|1|
+Mushroom masala|🍄|110|3.5|7|7.5|1.8|2.5|350|katori|150|1|
+Pav bhaji (bhaji only)|🥘|150|3|15|8.5|3.5|4|420|katori|150|1|bhaji
+Butter chicken|🍗|210|14|6|14.5|0.8|3.5|450|katori|150|1|murgh makhani
+Chicken curry|🍗|160|15|5|9|1|2|380|katori|150|1|murgh curry,chicken gravy
+Chicken tikka masala|🍗|190|14|7|12|1|3|450|katori|150|1|
+Kadai chicken|🍗|175|15|6|10.5|1.5|2.5|420|katori|150|1|karahi chicken,kadhai chicken
+Chicken korma|🍗|220|13|6|16|1|3|400|katori|150|1|
+Tandoori chicken|🍗|165|24|3|6.5|0.5|1|500|piece|120|0|
+Chicken tikka|🍢|160|25|3|5.5|0.5|1|480|piece|30|0|
+Chicken 65|🍗|260|18|12|15.5|0.5|1.5|550|katori|100|0|chilli chicken dry
+Mutton curry / rogan josh|🍖|210|15|5|14.5|1|2|400|katori|150|1|mutton masala,gosht,rogan josh,lamb curry
+Keema matar|🍖|200|13|8|13|2.5|2|420|katori|150|1|keema
+Fish curry|🐟|140|13|5|7.5|1|1.5|450|katori|150|1|meen curry,machher jhol,goan fish curry
+Fish fry|🐟|230|20|8|13|0.5|0.5|450|piece|80|0|tawa fish,rava fish fry
+Prawn masala|🦐|150|15|5|8|1|2|500|katori|150|1|prawn curry,jhinga
+Egg curry|🥚|155|8.5|5.5|11|1|2.5|380|katori|150|1|anda curry
+Egg bhurji|🍳|180|11|3.5|13.5|0.7|1.5|350|katori|100|1|anda bhurji
+Boiled egg|🥚|155|12.6|1.1|10.6|0|1.1|124|egg|50|0|
+Masala omelette|🍳|175|11|3|13|0.6|1.5|350|omelette|90|1|omelette
+Samosa|🥟|308|4.6|32|18|2.8|2|420|samosa|80|0|
+Pakora / bhajji|🧆|310|7|28|19|4|2|450|piece|25|0|pakoda,bhaji,onion bhaji
+Vada pav|🍔|290|6|38|12.5|2.5|3|520|vada pav|140|0|
+Pani puri|🫧|210|4|30|8|2.5|4|450|puri|20|0|golgappa,puchka
+Bhel puri|🥗|190|5|30|6|3|6|450|plate|150|0|bhel
+Sev puri|🥗|260|6|30|13|3|5|480|plate|150|0|papdi chaat,dahi puri
+Dhokla|🟨|160|6.5|22|5|2|3.5|400|piece|40|0|khaman
+Kachori|🥟|410|8|40|24|4|2|450|kachori|60|0|
+Aloo tikki|🥔|200|3|25|10|2.5|1.5|380|tikki|60|0|
+Poha|🍚|160|3|26|5|1.5|2|330|katori|150|1|aval,pohe
+Upma|🍚|155|3.8|24|5|2|1|350|katori|150|1|rava upma
+Dabeli|🍔|250|5|38|9|3|7|450|dabeli|120|0|
+Veg momos (steamed)|🥟|180|5|28|5|2|1.5|420|momo|30|0|momos,dumplings
+Chicken momos (steamed)|🥟|190|9|22|7|1|1|450|momo|30|0|
+Instant noodles (cooked)|🍜|140|3|20|5.2|1|1|600|plate|250|0|maggi
+Hakka noodles|🍜|175|4|26|6|1.5|2|600|plate|250|1|chowmein,chow mein
+Chilli paneer|🧀|240|11|12|16.5|1.5|5|650|katori|150|1|
+Veg manchurian|🥘|170|3.5|17|10|2|5|700|katori|150|1|gobi manchurian
+Khakhra|🫓|400|13|65|10|8|2|700|piece|15|0|
+Murukku / chakli|🥨|520|8|58|28|4|1|400|piece|15|0|chakli
+Banana chips|🍌|520|2.3|58|33|4|4|300|handful|30|0|
+Namkeen / bhujia mix|🥜|550|15|40|37|6|3|800|handful|30|0|mixture,bhujia,chivda
+Roasted makhana|🍿|420|9.5|70|10|7|0.5|200|handful|20|0|fox nuts,lotus seeds
+Dahi (plain curd)|🥣|61|3.5|4.7|3.3|0|4.7|46|katori|100|0|curd,yogurt
+Raita|🥣|75|3|6|4|0.5|4|250|katori|100|0|boondi raita,cucumber raita
+Sweet lassi|🥛|90|2.8|14|2.5|0|13|45|glass|250|0|lassi
+Buttermilk / chaas|🥛|25|1.3|2|1.2|0|2|200|glass|250|0|chaas,mattha,majjige
+Masala chai (with sugar)|☕|45|1.5|7|1.4|0|7|20|cup|150|0|chai,tea
+Filter coffee (with sugar)|☕|50|1.6|7|1.6|0|7|20|cup|150|0|coffee,kaapi
+Paneer (raw)|🧀|265|18.3|1.2|20.8|0|1.2|18|cube|20|0|cottage cheese
+Ghee|🧈|900|0|0|99.5|0|0|2|tsp|5|0|clarified butter
+Butter|🧈|717|0.9|0.1|81|0|0.1|640|tsp|5|0|makhan
+Green chutney|🌿|60|2|6|3|3|2|500|tbsp|15|0|pudina chutney,dhaniya chutney
+Coconut chutney|🥥|230|2.5|8|21|5|2.5|300|tbsp|30|0|nariyal chutney
+Pickle (achar)|🫙|180|1|6|17|2|2|2500|tsp|10|0|achar,mango pickle,lime pickle
+Papad (roasted)|🫓|370|26|60|3|8|1|1500|papad|12|0|papadum,appalam
+Papad (fried)|🫓|470|22|50|20|7|1|1400|papad|14|0|
+Kachumber salad|🥗|25|1|5|0.2|1.5|3|150|katori|100|0|salad,onion salad
+Gulab jamun|🍡|380|5|50|18|0.5|38|50|piece|50|0|
+Rasgulla|🍡|186|4|38|2|0|34|30|piece|50|0|rosogolla
+Jalebi|🥨|380|2|60|15|0.5|45|30|piece|25|0|
+Kheer|🍮|140|4|20|4.8|0.3|15|50|katori|150|0|payasam,rice pudding,chawal ki kheer
+Gajar halwa|🥕|270|4.5|33|13.5|2.5|26|60|katori|100|0|carrot halwa,gajar ka halwa
+Sooji halwa|🍮|330|3.5|45|15|1|25|20|katori|100|0|sheera,kesari
+Kaju katli / barfi|🍬|470|10|55|24|1.5|45|20|piece|20|0|barfi,burfi
+Besan ladoo|🍪|470|8|50|26|2.5|32|20|ladoo|40|0|laddu,ladoo
+Rasmalai|🍮|210|6|26|9|0|24|60|piece|60|0|
+Shrikhand|🍮|260|6|40|8|0|38|40|katori|100|0|
+Mango|🥭|60|0.8|15|0.4|1.6|13.7|1|mango|200|0|aam
+Papaya|🍈|43|0.5|11|0.3|1.7|7.8|8|katori|150|0|
+Apple|🍎|52|0.3|14|0.2|2.4|10|1|apple|180|0|
+Guava|🍐|68|2.6|14|1|5.4|9|2|guava|150|0|amrood
+Watermelon|🍉|30|0.6|7.6|0.2|0.4|6.2|1|katori|150|0|
+Pomegranate|🍎|83|1.7|19|1.2|4|14|3|katori|100|0|anar`;
+const ALIAS={};
+IND_SRC.split('\n').forEach(l=>{const [n,e,k,p,c,f,fi,s,na,un,ug,o,aka]=l.split('|');
+  FOOD[n]={k:+k,p:+p,c:+c,f:+f,fi:+fi,s:+s,na:+na,e,u:{n:un,g:+ug},o:+o,ind:1};
+  [n,...(aka||'').split(',')].forEach(a=>{a=a.trim().toLowerCase();if(a)ALIAS[a]=ALIAS[a]||n})});
+Object.assign(FOOD['White rice, cooked'],{u:{n:'katori',g:150}});Object.assign(FOOD['Chapati'],{u:{n:'roti',g:40}});
+Object.assign(FOOD['Lentil dal'],{u:{n:'katori',g:150},o:1});Object.assign(FOOD['Eggs, scrambled'],{u:{n:'egg',g:55}});
+Object.keys(FOOD).forEach(n=>{const a=n.toLowerCase();ALIAS[a]=ALIAS[a]||n});
+ALIAS['rice']=ALIAS['steamed rice']=ALIAS['plain rice']=ALIAS['chawal']=ALIAS['white rice']='White rice, cooked';
+/* cooking style: fat added per 100 g and sodium factor, for dishes cooked in oil or ghee */
+const STY={light:{l:'Light oil',df:-2.5,na:0.9},home:{l:'Home-style',df:0,na:1},rest:{l:'Restaurant',df:5,na:1.3}};
+const foodOf=n=>FOOD[n]||(S&&S.foods&&S.foods[n])||null;
+const CONTAINERS=/katori|bowl|plate|glass|cup|handful/;
+
 const SAMPLE_PLATES=[
   {name:'Chicken, rice & broccoli',items:[['Grilled chicken breast',150],['White rice, cooked',180],['Broccoli, steamed',90],['Olive oil',10]],conf:[94,88,91,62]},
   {name:'Salmon bowl',items:[['Salmon, baked',140],['Sweet potato, roasted',160],['Mixed greens',60],['Avocado',50]],conf:[92,85,80,87]},
   {name:'Eggs on toast',items:[['Eggs, scrambled',120],['Whole-wheat toast',60],['Avocado',40]],conf:[90,93,84]},
   {name:'Yogurt parfait',items:[['Greek yogurt, plain',200],['Mixed berries',80],['Granola',35]],conf:[89,90,78]},
 ];
-function nutr(items){return items.reduce((t,[n,g])=>{const F=FOOD[n],m=g/100;t.k+=F.k*m;t.p+=F.p*m;t.c+=F.c*m;t.f+=F.f*m;t.fi+=F.fi*m;t.s+=F.s*m;t.na+=F.na*m;return t},{k:0,p:0,c:0,f:0,fi:0,s:0,na:0});}
+function nutr(items){return items.reduce((t,[n,g,st])=>{const F=foodOf(n);if(!F||!(g>0))return t;const m=g/100;let f=F.f,k=F.k,na=F.na;if(F.o&&st&&STY[st]){const d=Math.max(-f,STY[st].df);f+=d;k+=d*9;na*=STY[st].na}t.k+=k*m;t.p+=F.p*m;t.c+=F.c*m;t.f+=f*m;t.fi+=F.fi*m;t.s+=F.s*m;t.na+=na*m;return t},{k:0,p:0,c:0,f:0,fi:0,s:0,na:0});}
 const r0=Math.round, r1=x=>Math.round(x*10)/10;
 
 /* ---------- navigation ---------- */
@@ -588,39 +772,228 @@ function addWater(v){S.water[today]=Math.max(0,(S.water[today]||0)+v);save();ren
 function delMeal(i){S.meals[today].splice(i,1);save();renderToday()}
 
 /* ---------- snap & analyze ---------- */
-let pending=null;
-function trySample(){go('snap');startAnalysis(SAMPLE_IMG,0)}
-$('photoCam').onchange=e=>$('photoIn').onchange(e);
-$('photoIn').onchange=e=>{
-  const f=e.target.files[0]; if(!f) return;
-  const rd=new FileReader(); rd.onload=()=>{
-    // shrink for storage
-    const img=new Image(); img.onload=()=>{const cv=document.createElement('canvas'),s=320/Math.max(img.width,img.height);cv.width=img.width*s;cv.height=img.height*s;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);startAnalysis(cv.toDataURL('image/jpeg',.7))};img.src=rd.result;
-  }; rd.readAsDataURL(f); e.target.value='';
-};
-function startAnalysis(img,force){
-  $('analysis').innerHTML=`<div class="card"><div class="scan"><img class="preview" src="${img}"></div><p class="muted small" style="text-align:center;margin:10px 0 0" id="scanTxt">Detecting foods…</p></div>`;
-  const steps=['Detecting foods…','Estimating portion sizes…','Matching USDA nutrition data…'];let i=0;
-  const iv=setInterval(()=>{i++;if(i<steps.length)$('scanTxt').textContent=steps[i];else{clearInterval(iv);showResult(img,force)}},700);
+/* ---------- food scanner ----------
+   Photos -> Claude vision -> each food matched to the food table -> portions and
+   oil level calibrated to this person -> editable result -> logged.
+   Two ways to reach Claude: inside a Claude artifact the viewer's own Claude
+   (claude.use("sample")); on the website, the person's own Anthropic API key,
+   kept on this phone only. */
+let pending=null, scan=null;
+const MAX_PHOTOS=3;
+const SAMPLE_P=(window.claude&&typeof window.claude.use==='function')?window.claude.use('sample').catch(()=>null):Promise.resolve(null);
+const keyOK=()=>!window.NOURISH_ARTIFACT&&/^sk-ant-/.test(LS.get(NS+'.aikey')||'');
+async function aiEngine(){
+  const s=await Promise.race([SAMPLE_P,new Promise(r=>setTimeout(()=>r(null),3000))]);
+  if(s){const lim=await s.limits().catch(()=>null);if(lim&&lim.images)return {kind:'claude',s,lim}}
+  if(keyOK())return {kind:'key'};
+  return null;
 }
-function showResult(img,force){
-  const plate=SAMPLE_PLATES[force??Math.floor(Math.random()*SAMPLE_PLATES.length)];
-  pending={img,name:plate.name,items:plate.items.map(([n,g],i)=>({n,g,conf:plate.conf[i]}))};
-  drawResult();
+const round5=g=>Math.max(5,Math.round(g/5)*5);
+const scanPref=()=>S.scanPref=Object.assign({style:'home'},S.scanPref||{});
+
+/* photos: a sharp copy for the AI (1280 px) and a small one to keep in the log */
+async function prepImage(file){
+  let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}
+  catch(e){src=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('bad image'));i.src=URL.createObjectURL(file)})}
+  const draw=max=>{const w=src.width,h=src.height,s=Math.min(1,max/Math.max(w,h)),cv=document.createElement('canvas');cv.width=Math.round(w*s);cv.height=Math.round(h*s);cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);return cv};
+  const big=draw(1280);const blob=await new Promise(r=>big.toBlob(r,'image/jpeg',0.86));
+  return {thumb:draw(360).toDataURL('image/jpeg',0.72),blob};
 }
+async function addPhotos(files){
+  files=[...files].filter(f=>/^image\//.test(f.type)||/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));if(!files.length)return;
+  if(!scan)scan={photos:[],note:$('mealNote')?$('mealNote').value:''};
+  for(const f of files){if(scan.photos.length>=MAX_PHOTOS){toast(`Up to ${MAX_PHOTOS} photos per meal`);break}
+    try{scan.photos.push(await prepImage(f))}catch(e){toast("Couldn't read that photo. Try another one")}}
+  pending=null;drawStage();
+}
+$('photoCam').onchange=e=>{addPhotos(e.target.files);e.target.value=''};
+$('photoIn').onchange=e=>{addPhotos(e.target.files);e.target.value=''};
+$('uploadZone').addEventListener('dragover',e=>e.preventDefault());
+$('uploadZone').addEventListener('drop',e=>{e.preventDefault();addPhotos(e.dataTransfer.files)});
+
+async function drawStage(){
+  if(!scan||!scan.photos.length){$('analysis').innerHTML='';return}
+  const eng=await aiEngine(), P=scanPref();
+  $('analysis').innerHTML=`<div class="card">
+    <div class="row between"><h3 style="margin:0">Your meal photos</h3><span class="small muted">${scan.photos.length}/${MAX_PHOTOS}</span></div>
+    <div class="shots">${scan.photos.map((p,i)=>`<div class="shot"><img src="${p.thumb}" alt="Meal photo ${i+1}"><button aria-label="Remove photo" onclick="scan.photos.splice(${i},1);drawStage()">×</button></div>`).join('')}
+      ${scan.photos.length<MAX_PHOTOS?`<label class="shot add" for="photoIn"><span>+</span><small>Another angle</small></label>`:''}</div>
+    <label class="f">How was it cooked?</label>
+    <div class="seg" id="stylePref">${Object.entries(STY).map(([k,v])=>`<button data-st="${k}" class="${P.style===k?'on':''}">${v.l}</button>`).join('')}</div>
+    <label class="f">Anything the photo can't show? (optional)</label>
+    <input id="scanNote" value="${esc(scan.note||'')}" placeholder="e.g. 2 more rotis, cooked in mustard oil, half the rice">
+    ${eng?`<button class="btn" style="margin-top:14px" onclick="runScan()">🔍 Analyse with AI</button>
+      <p class="small muted" style="margin:8px 0 0;text-align:center">${eng.kind==='claude'?'Uses Claude on your Claude account':'Uses Claude with your API key'} · takes about 20–40 s</p>`
+     :`<div class="tip" style="margin-top:12px">AI food recognition isn't connected on this phone yet. ${window.NOURISH_ARTIFACT?'Allow Claude when asked, or open Nourish inside Claude.':'Add your Claude API key in Health → Food scanner AI.'} You can still pick the dishes yourself.</div>
+      ${window.NOURISH_ARTIFACT?'':`<button class="btn" style="margin-top:8px" onclick="go('health');setTimeout(()=>$('aiCard').scrollIntoView({block:'center'}),80)">Connect AI</button>`}`}
+    <button class="btn ghost" style="margin-top:8px" onclick="manualPlate()">Pick dishes myself</button>
+  </div>`;
+  $('stylePref').querySelectorAll('button').forEach(b=>b.onclick=()=>{P.style=b.dataset.st;save();$('stylePref').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
+  $('scanNote').oninput=e=>scan.note=e.target.value;
+}
+
+/* what Claude is asked */
+const SCAN_FIELDS=['name','db_match','portion','grams','count','style','confidence','kcal_100g','protein_100g','carbs_100g','fat_100g','fiber_100g','sugar_100g','sodium_mg_100g'];
+const SCAN_SCHEMA={type:'object',additionalProperties:false,required:['is_food','meal_name','summary','items','hidden_ingredients','photo_tip'],properties:{
+  is_food:{type:'boolean'},meal_name:{type:'string'},summary:{type:'string'},
+  items:{type:'array',items:{type:'object',additionalProperties:false,required:SCAN_FIELDS,properties:{
+    name:{type:'string'},db_match:{type:'string'},portion:{type:'string'},grams:{type:'number'},count:{type:'number'},
+    style:{type:'string',enum:['light','home','restaurant','fried','none']},confidence:{type:'integer'},
+    kcal_100g:{type:'number'},protein_100g:{type:'number'},carbs_100g:{type:'number'},fat_100g:{type:'number'},
+    fiber_100g:{type:'number'},sugar_100g:{type:'number'},sodium_mg_100g:{type:'number'}}}},
+  hidden_ingredients:{type:'array',items:{type:'string'}},photo_tip:{type:'string'}}};
+function scanPrompt(){
+  const p=S.profile, mt=document.querySelector('#mealType .on')?.dataset.v||'Meal', n=scan.photos.length;
+  const table=Object.keys(FOOD).filter(k=>FOOD[k].ind||FOOD[k].u).join('; ');
+  return `You are a careful nutrition analyst who knows Indian food in depth: North and South Indian, Gujarati, Maharashtrian, Bengali, Hyderabadi, Punjabi, street food, Indo-Chinese and sweets, as well as other cuisines.
+
+${n>1?`These ${n} photos show the SAME ${mt.toLowerCase()} from different angles. Count each food once.`:`This photo shows one ${mt.toLowerCase()}.`}
+
+Do this:
+1. Find every separate food and drink: each roti, rice, each curry, dal or sabzi in its own katori, raita, chutney, pickle, papad, salad, sweet, drink, and visible ghee or butter on top. Do not merge different dishes. Do not list plates, cutlery or garnish leaves.
+2. Estimate the edible grams of each. Use what you can see for scale: a steel katori holds about 150 ml, a thali is about 28 cm across, a steel tumbler about 250 ml, a roti weighs about 40 g, a spoon or a hand if visible. Count countable things (rotis, puris, idlis, pieces of chicken or paneer) in "count"; otherwise count 0.
+3. Judge how it was cooked from oil sheen, tadka, cream and colour: light, home, restaurant, fried, or none (raw or steamed with no fat).
+4. If the dish is in the food table below, put its exact table name in "db_match"; otherwise "". Always also give your own per-100 g nutrition for the dish as it looks in this photo.
+5. "portion" is a short human description, for example "2 rotis" or "1 katori, thick".
+6. "confidence" 0 to 100 for how sure you are of the dish.
+7. "hidden_ingredients": what the photo cannot show but is usual for these dishes (ghee in dal tadka, sugar in chai, cream in makhani gravy), each as a short phrase.
+8. "photo_tip": one short tip if a better photo would help (blurry, too dark, part of the plate cut off), else "".
+9. If there is no food in the photo, is_food false and items [].
+
+Person: ${p.sex==='f'?'woman':'man'}${p.age?', '+p.age:''}${p.diet&&p.diet!=='any'?', eats '+({veg:'vegetarian',halal:'halal',lowcarb:'lower carb'}[p.diet]||p.diet):''}. They say it was cooked ${STY[scanPref().style].l.toLowerCase()}${scan.note?`, and add: "${String(scan.note).slice(0,300)}"`:''}.
+
+Food table: ${table}
+
+Reply with only JSON in this shape:
+{"is_food":true,"meal_name":"Rajma chawal with salad","summary":"one or two sentences","items":[{"name":"Rajma masala","db_match":"Rajma masala","portion":"1 katori","grams":160,"count":0,"style":"home","confidence":90,"kcal_100g":140,"protein_100g":7,"carbs_100g":18,"fat_100g":4.8,"fiber_100g":6,"sugar_100g":1.8,"sodium_mg_100g":340}],"hidden_ingredients":["ghee in the tadka"],"photo_tip":""}`;
+}
+
+let scanCtl=null;
+async function runScan(){
+  const eng=await aiEngine();if(!eng)return drawStage();
+  scan.note=$('scanNote')?$('scanNote').value:scan.note;
+  scanCtl=new AbortController();const ctl=scanCtl, t0=Date.now();
+  $('analysis').innerHTML=`<div class="card"><div class="shots">${scan.photos.map(p=>`<div class="shot scanning"><img src="${p.thumb}" alt=""></div>`).join('')}</div>
+    <p style="text-align:center;margin:12px 0 2px;font-weight:600" id="scanTxt">Looking at your plate…</p>
+    <p class="small muted" style="text-align:center;margin:0" id="scanSec">0 s</p>
+    <button class="btn ghost" style="margin-top:12px" onclick="scanCtl&&scanCtl.abort()">Cancel</button></div>`;
+  const steps=['Looking at your plate…','Finding each dish…','Estimating portions…','Checking oil, ghee and gravy…','Matching the food table…'];
+  const iv=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);if(!$('scanSec')){clearInterval(iv);return}$('scanSec').textContent=s+' s';$('scanTxt').textContent=steps[Math.min(steps.length-1,Math.floor(s/6))]},500);
+  try{
+    const out=eng.kind==='claude'?await scanViaClaude(eng,ctl):await scanViaKey(ctl);
+    clearInterval(iv);if(ctl.signal.aborted)return;
+    showAI(out);
+  }catch(e){clearInterval(iv);
+    if(e&&(e.code==='cancelled'||e.name==='AbortError'||ctl.signal.aborted)){drawStage();return}
+    scanFailed(e&&e.userMsg||'Something went wrong while analysing. Please try again.')}
+}
+function scanFailed(msg){
+  $('analysis').innerHTML=`<div class="card"><div class="tip" style="border-color:var(--fat)">${esc(msg)}</div>
+    <button class="btn" style="margin-top:8px" onclick="drawStage()">Back to my photos</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="manualPlate()">Pick dishes myself</button></div>`;
+}
+const fail=m=>{const e=new Error(m);e.userMsg=m;return e};
+async function scanViaClaude(eng,ctl){
+  const imgs=scan.photos.map(p=>p.blob).slice(0,eng.lim.images.maxCount||MAX_PHOTOS);
+  try{return await eng.s.json(scanPrompt(),{images:imgs,modelTier:'complex',signal:ctl.signal,cache:false})}
+  catch(e){const m={not_granted:'Claude was not allowed for this page. Reload and allow it to scan food.',rate_limited:'Too many scans just now. Wait a minute and try again.',
+    image_rejected:"Claude couldn't read that photo. Try a JPEG or PNG.",refused:'Claude declined to analyse this photo.',invalid_json:'The answer came back incomplete. Please try again.',
+    session_expired:'Please sign in to Claude again.',sampling_disabled:'Claude is not available on this account.',images_unavailable:"Photos can't be sent to Claude here."};
+    if(e&&e.code==='cancelled')throw e;throw fail(m[e&&e.code]||'Claude could not be reached. Check your connection and try again.')}
+}
+let SDK=null;
+async function scanViaKey(ctl){
+  if(!SDK){try{SDK=(await import('./vendor/anthropic-sdk-1.13.0.mjs')).default}catch(e){throw fail("Couldn't load the AI module. Check your internet connection.")}}
+  const Anthropic=SDK;
+  const client=new Anthropic({apiKey:LS.get(NS+'.aikey'),dangerouslyAllowBrowser:true,maxRetries:1,timeout:120000});
+  const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+  const content=[];for(const p of scan.photos)content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await toB64(p.blob)}});
+  content.push({type:'text',text:scanPrompt()});
+  const req={model:'claude-opus-5-5',max_tokens:16000,messages:[{role:'user',content}],
+    output_config:{effort:'high',format:{type:'json_schema',schema:SCAN_SCHEMA}}};
+  const call=fb=>client.beta.messages.create(fb?{...req,betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}:req,{signal:ctl.signal});
+  let r;
+  try{try{r=await call(true)}catch(e){if(e instanceof Anthropic.BadRequestError)r=await call(false);else throw e}}
+  catch(e){
+    if(ctl.signal.aborted||e instanceof Anthropic.APIUserAbortError)throw Object.assign(new Error('cancelled'),{code:'cancelled'});
+    if(e instanceof Anthropic.AuthenticationError)throw fail('Your Claude API key was not accepted. Check it in Health → Food scanner AI.');
+    if(e instanceof Anthropic.PermissionDeniedError)throw fail("This API key isn't allowed to use Claude. Check your Anthropic Console account.");
+    if(e instanceof Anthropic.RateLimitError)throw fail('Too many scans just now, or your API credit ran out. Wait a minute and try again.');
+    if(e instanceof Anthropic.BadRequestError)throw fail('Claude could not process this photo ('+String(e.message||'').slice(0,120)+').');
+    if(e instanceof Anthropic.APIConnectionError)throw fail('No connection to Claude. Check your internet and try again.');
+    if(e instanceof Anthropic.APIError)throw fail('Claude is busy right now. Please try again in a moment.');
+    throw e}
+  if(r.stop_reason==='refusal')throw fail('Claude declined to analyse this photo.');
+  if(r.stop_reason==='max_tokens')throw fail('The answer was cut short. Please try again.');
+  const t=r.content.filter(b=>b.type==='text').map(b=>b.text).join('');
+  try{return JSON.parse(t)}catch(e){throw fail('The answer came back incomplete. Please try again.')}
+}
+
+/* match an AI item to the food table */
+const norm=s=>String(s||'').toLowerCase().replace(/\(.*?\)/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+let NAL=null;
+const HARMLESS=new Set('with and of in a the plain steamed home homemade made style fresh hot small large big piece pieces bowl katori plate serving dry some little extra ghee butter oil served side cooked'.split(' '));
+function matchFood(name,dbm){
+  if(dbm&&FOOD[dbm])return dbm;
+  if(!NAL){NAL={};for(const [k,v] of Object.entries(ALIAS)){const nk=norm(k);if(nk)NAL[nk]=NAL[nk]||v}}
+  for(const c of [dbm,name]){const a=norm(c);if(!a)continue;if(NAL[a])return NAL[a];
+    /* whole words only, and anything left over must be harmless ("dal tadka with ghee" is dal tadka;
+       "kolhapuri mutton" is not puri, "paneer tikka masala" is not dry paneer tikka) */
+    const hits=Object.keys(NAL).filter(k=>k.length>3&&(' '+a+' ').includes(' '+k+' ')).sort((x,y)=>y.length-x.length);
+    for(const k of hits){const rest=(' '+a+' ').replace(' '+k+' ',' ').trim().split(' ').filter(Boolean);if(k.length>=a.length*0.8||rest.every(x=>HARMLESS.has(x)))return NAL[k]}}
+  return null;
+}
+const num=(v,lo,hi,d=0)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d};
+function showAI(o){
+  if(!o||typeof o!=='object'||!Array.isArray(o.items))return scanFailed('The answer came back incomplete. Please try again.');
+  if(o.is_food===false||!o.items.length)return scanFailed(String(o.photo_tip||'')||"No food found in this photo. Try again with the whole plate in view.");
+  S.foods=S.foods||{};S.calib=S.calib||{};
+  const pref=scanPref().style;
+  const items=o.items.slice(0,20).map(x=>{
+    const aiName=String(x.name||'Food').slice(0,60);let n=matchFood(aiName,String(x.db_match||''));
+    const per={k:num(x.kcal_100g,0,900),p:num(x.protein_100g,0,90),c:num(x.carbs_100g,0,100),f:num(x.fat_100g,0,100),fi:num(x.fiber_100g,0,60),s:num(x.sugar_100g,0,100),na:num(x.sodium_mg_100g,0,6000)};
+    const aiSt={light:'light',home:'home',restaurant:'rest'}[x.style];
+    if(!n){n=aiName;if(!FOOD[n])S.foods[n]={...per,e:'🍽️',u:{n:'portion',g:round5(num(x.grams,5,1500,100))},o:aiSt?1:0,ai:1}}
+    const raw=num(x.grams,5,1500,100), cal=S.calib[n], g=round5(raw*(cal?cal.r:1));
+    const st=foodOf(n).o?(S.calibSt&&S.calibSt[n])||(pref!=='home'?pref:aiSt)||'home':undefined;
+    return {n,g,aiG:raw,conf:Math.round(num(x.confidence,0,100,70)),st,src:FOOD[n]?'db':'ai',aiName,portion:String(x.portion||'').slice(0,60),cal:cal&&Math.abs(cal.r-1)>0.04?cal.r:0};
+  });
+  pending={img:scan.photos[0].thumb,imgs:scan.photos.map(p=>p.thumb),name:String(o.meal_name||'My meal').slice(0,60),
+    summary:String(o.summary||'').slice(0,300),hidden:(o.hidden_ingredients||[]).slice(0,6).map(s=>String(s).slice(0,80)),tip:String(o.photo_tip||'').slice(0,160),items,ai:1};
+  save();drawResult();
+}
+function manualPlate(){
+  pending={img:scan&&scan.photos[0]?scan.photos[0].thumb:'',imgs:scan?scan.photos.map(p=>p.thumb):[],name:'My meal',items:[],manual:1};
+  drawResult();setTimeout(()=>pickFood(f=>{pending.items.push(newItem(f));drawResult()}),60);
+}
+const newItem=n=>{const F=foodOf(n);return {n,g:F.u?F.u.g:100,conf:100,st:F.o?scanPref().style:undefined,src:'db'}};
+function trySample(){go('snap');scan=null;$('analysis').innerHTML=`<div class="card"><div class="scan"><img class="preview" src="${SAMPLE_IMG}" alt="Sample meal"></div><p class="muted small" style="text-align:center;margin:10px 0 0">Loading the sample result…</p></div>`;
+  setTimeout(()=>{const pl=SAMPLE_PLATES[0];pending={img:SAMPLE_IMG,imgs:[SAMPLE_IMG],name:pl.name,items:pl.items.map(([n,g],i)=>({n,g,conf:pl.conf[i],src:'db',st:foodOf(n).o?'home':undefined})),sample:1,summary:'This is a built-in example so you can see the result screen.'};drawResult()},900)}
+
+/* food picker (add or change a dish) */
+function pickFood(cb){
+  const all=()=>[...new Set([...Object.keys(FOOD),...Object.keys(S.foods||{})])];
+  $('sheet').innerHTML=`<div class="sheet-in"><div class="row between"><h3 style="margin:0">Choose a food</h3><button class="linkbtn" style="width:auto;margin:0" onclick="closeSheet()">Close</button></div>
+    <input id="pfQ" placeholder="Search: dal, roti, paneer, biryani…" style="margin-top:10px" autocomplete="off"><div id="pfList" class="pflist"></div></div>`;
+  const draw=()=>{const q=norm($('pfQ').value);const hits=all().filter(n=>!q||norm(n).includes(q)||Object.entries(ALIAS).some(([a,t])=>t===n&&a.includes(q))).sort((a,b)=>(foodOf(b).ind||0)-(foodOf(a).ind||0)).slice(0,60);
+    $('pfList').innerHTML=hits.length?hits.map(n=>{const F=foodOf(n);return `<button data-n="${esc(n)}"><span>${esc(F.e||'🍽️')}</span><b>${esc(n)}</b><small>${r0(F.k)} kcal/100 g${F.u?' · 1 '+esc(F.u.n)+' ≈ '+F.u.g+' g':''}</small></button>`}).join(''):'<p class="small muted">No match. Try a simpler word.</p>';
+    $('pfList').querySelectorAll('button').forEach(b=>b.onclick=()=>{closeSheet();cb(b.dataset.n)})};
+  $('pfQ').oninput=draw;draw();$('sheet').classList.add('show');setTimeout(()=>$('pfQ').focus(),50);
+}
+
 function drawResult(){
-  const P=pending, n=nutr(P.items.map(x=>[x.n,x.g])), c=calc(); if(!n.k)n.k=0;
-  const pct=k=>r0(n[k]*({p:4,c:4,f:9}[k])/Math.max(1,n.k)*100);
-  const fitsP=n.p>=25, heavy=n.k>c.target*0.45;
+  const P=pending, rows=P.items.map(x=>[x.n,x.g,x.st]), n=nutr(rows), c=calc();
+  const pct=k=>r0(n[k]*({p:4,c:4,f:9}[k])/Math.max(1,n.k)*100), heavy=n.k>c.target*0.45;
+  const unitTxt=x=>{const F=foodOf(x.n);if(!F.u)return '';const q=x.g/F.u.g;const qs=q>=0.95&&Math.abs(q-Math.round(q))<0.13?String(Math.round(q)):r1(q);return `${qs} ${esc(F.u.n)}${F.u.n==='katori'||+qs===1?'':'s'}`};
   $('analysis').innerHTML=`
   <div class="card">
-    <img class="preview" src="${P.img}">
-    <div class="small muted" style="margin-top:10px">Not the right dish? <span class="small">(demo AI)</span></div>
-    <div class="chips scroll" style="margin-top:6px">${SAMPLE_PLATES.map((pl,i)=>`<button class="chip wide ${pl.name===P.name?'on':''}" onclick="showResult(pending.img,${i})">${pl.name}</button>`).join('')}<button class="chip wide" onclick="pending.name='My meal';pending.items=[];drawResult()">Start empty</button></div>
-    <div class="row between" style="margin-top:12px"><input id="plateName" value="${P.name}" style="font-weight:700"></div>
+    <div class="shots">${(P.imgs&&P.imgs.length?P.imgs:[P.img]).filter(Boolean).map(s=>`<div class="shot"><img src="${s}" alt="Meal photo"></div>`).join('')}</div>
+    ${P.sample?'<span class="pill warn" style="margin-top:10px">Sample result</span>':P.ai?'<span class="pill" style="margin-top:10px">AI analysis · check and adjust below</span>':''}
+    <input id="plateName" value="${esc(P.name)}" style="font-weight:700;margin-top:10px" aria-label="Meal name">
+    ${P.summary?`<p class="small muted" style="margin:8px 0 0">${esc(P.summary)}</p>`:''}
     <div class="grid3" style="margin-top:10px">
       <div class="stat"><b>${r0(n.k)}</b><span>kcal</span></div>
-      <div class="stat"><b>${r0(P.items.reduce((a,x)=>a+x.g,0))}g</b><span>total portion</span></div>
+      <div class="stat"><b>${r0(P.items.reduce((a,x)=>a+x.g,0))}g</b><span>total food</span></div>
       <div class="stat"><b>${r0(n.k/c.target*100)}%</b><span>of daily kcal</span></div>
     </div>
     <div class="grid3" style="margin-top:8px">
@@ -635,29 +1008,47 @@ function drawResult(){
     </div>
   </div>
   <div class="card">
-    <div class="row between"><h3 style="margin:0">Detected items</h3><span class="small muted">edit grams to correct</span></div>
-    <table class="items"><tr><th>Food</th><th>Grams</th><th>kcal</th><th>P/C/F</th></tr>
-    ${P.items.map((x,i)=>{const m=nutr([[x.n,x.g]]),ed=FOOD[x.n].k/100,q=ed<1?['🟢','light']:ed<2.4?['🟡','moderate']:['🟠','dense'];return `<tr><td>${FOOD[x.n].e} ${x.n}<br><span class="pill ${x.conf<75?'warn':''}">${x.conf}% sure</span> <span class="small" title="calorie density ${ed.toFixed(1)} kcal/g">${q[0]} ${q[1]}</span></td><td><input type="number" value="${x.g}" onchange="pending.items[${i}].g=+this.value;drawResult()"></td><td>${r0(m.k)}</td><td>${r0(m.p)}/${r0(m.c)}/${r0(m.f)}</td></tr>`}).join('')}
-    </table>
-    <div class="row" style="margin-top:10px">
-      <select id="addFood">${Object.keys(FOOD).map(k=>`<option>${k}</option>`).join('')}</select>
-      <button class="btn sm ghost" onclick="pending.items.push({n:$('addFood').value,g:100,conf:100});drawResult()">+ Add</button>
-    </div>
+    <div class="row between"><h3 style="margin:0">${P.items.length?`${P.items.length} item${P.items.length>1?'s':''} found`:'Add what you ate'}</h3><span class="small muted">tap − + to fix portions</span></div>
+    ${P.items.map((x,i)=>{const F=foodOf(x.n),m=nutr([[x.n,x.g,x.st]]),step=F.u?(CONTAINERS.test(F.u.n)?F.u.g/2:F.u.g):25;return `<div class="fi">
+      <div class="row between" style="align-items:flex-start"><div style="flex:1"><b>${esc(F.e||'🍽️')} ${esc(x.n)}</b>
+        <div class="small muted">${x.portion?esc(x.portion)+' · ':''}${x.src==='ai'?'AI nutrition estimate':F.ind?'Indian food table':'Food table'}${x.aiName&&norm(x.aiName)!==norm(x.n)?' · seen as “'+esc(x.aiName)+'”':''}</div>
+        <div style="margin-top:4px">${x.conf<100?`<span class="pill ${x.conf<70?'warn':''}">${x.conf}% sure</span> `:''}${x.cal?`<span class="pill">${x.cal>1?'+':'−'}${r0(Math.abs(x.cal-1)*100)}% to your usual portion</span>`:''}</div></div>
+        <div style="text-align:right"><b>${r0(m.k)}</b><div class="small muted">kcal</div></div></div>
+      <div class="row" style="margin-top:8px;gap:8px">
+        <button class="stp" aria-label="Less" onclick="pending.items[${i}].g=Math.max(5,round5(pending.items[${i}].g-${step}));drawResult()">−</button>
+        <div style="flex:1;text-align:center"><b>${unitTxt(x)||r0(x.g)+' g'}</b>${F.u?`<div class="small muted">${r0(x.g)} g</div>`:''}</div>
+        <button class="stp" aria-label="More" onclick="pending.items[${i}].g=round5(pending.items[${i}].g+${step});drawResult()">+</button>
+        <input type="number" inputmode="numeric" aria-label="Grams" value="${r0(x.g)}" style="width:84px" onchange="pending.items[${i}].g=Math.max(1,+this.value||0);drawResult()">
+      </div>
+      ${F.o?`<div class="seg mini" style="margin-top:8px">${Object.entries(STY).map(([k,v])=>`<button class="${(x.st||'home')===k?'on':''}" onclick="pending.items[${i}].st='${k}';drawResult()">${v.l}</button>`).join('')}</div>`:''}
+      <div class="row" style="margin-top:6px;gap:14px"><button class="linkbtn" style="width:auto;margin:0" onclick="pickFood(f=>{const o=pending.items[${i}];Object.assign(o,newItem(f),{g:o.g,aiG:o.aiG,portion:o.portion,aiName:o.aiName,conf:100,cal:0});drawResult()})">Change dish</button>
+        <button class="linkbtn" style="width:auto;margin:0;color:var(--fat)" onclick="pending.items.splice(${i},1);drawResult()">Remove</button></div>
+    </div>`}).join('')}
+    <button class="btn ghost" style="margin-top:10px" onclick="pickFood(f=>{pending.items.push(newItem(f));drawResult()})">+ Add a food</button>
   </div>
+  ${P.hidden&&P.hidden.length||P.tip?`<div class="card"><h3>What the photo can't show</h3>${(P.hidden||[]).map(h=>`<div class="small" style="margin:4px 0">• ${esc(h)}</div>`).join('')}
+    ${P.tip?`<div class="tip" style="margin-top:8px">📷 ${esc(P.tip)}</div>`:''}
+    <p class="small muted" style="margin:8px 0 0">Set the cooking style on each dish above to count oil and ghee you can't see.</p></div>`:''}
+  ${P.ai&&scan&&scan.photos.length?`<div class="card"><h3>Not quite right?</h3><input id="fixNote" placeholder="e.g. it's bajra roti not chapati, 3 pieces of chicken"><button class="btn ghost" style="margin-top:8px" onclick="scan.note=[scan.note,$('fixNote').value].filter(Boolean).join('. ');runScan()">Analyse again with this</button></div>`:''}
   <div class="card">
     <h3>Meal verdict</h3>
-    <div class="tip">${fitsP?`Good protein hit (${r0(n.p)} g).`:`Light on protein (${r0(n.p)} g). Add eggs, yogurt or lean meat.`}</div>
+    <div class="tip">${n.p>=25?`Good protein hit (${r0(n.p)} g).`:`Light on protein (${r0(n.p)} g). Add dal, paneer, curd, eggs or chicken.`}</div>
     ${heavy?`<div class="tip">This plate is ${r0(n.k/c.target*100)}% of your day. Keep the next meal lighter.</div>`:''}
-    ${P.items.some(x=>x.conf<75)?`<div class="tip">Hidden fats (oils, sauces) are hard to see. Confirm the amount above for accuracy.</div>`:''}
-    <button class="btn" style="margin-top:8px" onclick="logMeal()">Log this meal</button>
-    <button class="btn ghost" style="margin-top:8px" onclick="$('analysis').innerHTML=''">Retake</button>
+    ${n.fi<5&&n.k>300?`<div class="tip">Low in fiber. Add salad, sabzi or a fruit.</div>`:''}
+    ${n.na>1200?`<div class="tip">High in salt (${r0(n.na)} mg). Go easy on pickle, papad and namkeen today.</div>`:''}
+    <button class="btn" style="margin-top:8px" onclick="logMeal()" ${P.items.length?'':'disabled'}>Log this meal</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="pending=null;scan&&scan.photos.length?drawStage():($('analysis').innerHTML='')">Retake</button>
   </div>`;
 }
 function logMeal(){
-  const n=nutr(pending.items.map(x=>[x.n,x.g]));
+  const P=pending;if(!P||!P.items.length)return toast('Add at least one food');
+  const n=nutr(P.items.map(x=>[x.n,x.g,x.st]));
   const type=document.querySelector('#mealType .on').dataset.v;
-  (S.meals[today]=S.meals[today]||[]).push({name:$('plateName').value,type,img:pending.img,e:FOOD[pending.items[0].n].e,n,items:pending.items,note:$('mealNote').value});
-  save(); pending=null; $('analysis').innerHTML=''; $('mealNote').value=''; toast('Meal logged ✓'); go('today');
+  /* learn this person's portions and cooking style from their corrections */
+  if(P.ai){S.calib=S.calib||{};S.calibSt=S.calibSt||{};P.items.forEach(x=>{if(x.aiG>0){const ratio=Math.min(2.5,Math.max(0.4,x.g/x.aiG)),c=S.calib[x.n]||{r:1,n:0};c.r=+((c.r*c.n+ratio)/(c.n+1)).toFixed(3);c.n=Math.min(8,c.n+1);S.calib[x.n]=c}if(x.st)S.calibSt[x.n]=x.st})}
+  const items=P.items.map(({n,g,conf,st})=>({n,g,conf,st}));
+  (S.meals[today]=S.meals[today]||[]).push({name:$('plateName').value||P.name,type,img:P.img,e:(foodOf(items[0].n)||{}).e||'🍽️',n,items,note:scan&&scan.note||''});
+  save(); pending=null; scan=null; $('analysis').innerHTML=''; toast('Meal logged ✓'); go('today');
 }
 
 /* ---------- onboarding: full-screen guided setup ---------- */
@@ -1525,7 +1916,7 @@ function customView(){
 }
 
 /* ---------- health ---------- */
-function renderHealth(){
+function renderHealth(){aiStateTxt();if(window.NOURISH_ARTIFACT&&$("aiCard"))$("aiCard").style.display="none";
   const p=S.profile, c=calc();
   ['name','dob','sex','email','height','weight','goalW','bf','waist','neck','hips','sleep','steps','trainDays','diet','allergy','likes','medical'].forEach(k=>$(k).value=p[k]??'');
   $('goalPill').textContent={lose:'🔥 Lose weight',gain:'💪 Build muscle',maintain:'⚖️ Recomposition'}[p.goal]||'';
@@ -1590,6 +1981,9 @@ function resetApp(){ask(`Delete ${S.profile.name?S.profile.name+"'s":'this'} pro
 function doReset(){if(CUR){LS.del(NS+'.u.'+CUR);USERS=USERS.filter(u=>u.id!==CUR)}CUR=null;saveUsers();S=fresh();demoBar();closeSheet&&closeSheet();go('today');startWizard(0)}
 function exploreDemo(){loadDemo();demoBar();closeWizard();go('today');toast('Sample data: just looking, nothing is saved')}
 function exitDemo(){S=CUR?loadUser(CUR):fresh();demoBar();if(prog().done){go('today');render()}else startWizard(0)}
+function aiStateTxt(){const el=$('aiState');if(!el)return;el.innerHTML=keyOK()?'<span class="pill">✓ Scanner AI connected on this phone</span>':'<span class="pill warn">Not connected</span>'}
+function saveAiKey(){const v=$('aiKey').value.trim();if(!/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(v))return toast('That does not look like a Claude API key (starts with sk-ant-)');LS.set(NS+'.aikey',v);$('aiKey').value='';aiStateTxt();toast('Saved. Scan a meal to try it')}
+function removeAiKey(){LS.del(NS+'.aikey');aiStateTxt();toast('Key removed from this phone')}
 function demoBar(){const b=$('demoBar');if(b)b.style.display=S.isDemo?'flex':'none'}
 function backupCode(){return btoa(unescape(encodeURIComponent(JSON.stringify(S))))}
 async function copyBackup(){if(S.isDemo)return toast('Exit sample data first');const c=backupCode();try{await navigator.clipboard.writeText(c);toast('Backup code copied. Paste it somewhere safe')}catch(e){$('bkBox').value=c;$('bkBox').select();toast('Select all and copy the code in the box')}}
