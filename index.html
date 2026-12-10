@@ -386,7 +386,9 @@
 <script>
 /* ---------- state (localStorage) ---------- */
 const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const today = ymd(Date.now());
+let today = ymd(Date.now());
+/* the app can stay open past midnight (home-screen app); keep "today" current so new logs land on the right day */
+function rollDay(){const d=ymd(Date.now());if(d!==today){today=d;if(typeof render==='function'&&prog().done)render()}}
 const DEF = {
   profile:{name:'',email:'',dob:'',units:'metric',sex:'m',age:'',height:'',weight:'',goalW:'',bf:'',waist:'',neck:'',hips:'',activity:'',trainDays:'',sleep:'',goal:'',diet:'any',allergy:'',likes:'',med:[],medical:''},
   weights:[], meals:{}, workouts:{}, water:{}, photos:[], planSeed:0
@@ -394,7 +396,7 @@ const DEF = {
 const BOOT=Object.assign(Object.fromEntries(new URLSearchParams(location.hash.slice(1))),window.NOURISH_BOOT||{});
 const NS=BOOT.key||'nourish', MEMS={};
 const LS={get(k){try{const v=localStorage.getItem(k);return v==null&&k in MEMS?MEMS[k]:v}catch(e){return MEMS[k]??null}},
-  set(k,v){MEMS[k]=v;try{localStorage.setItem(k,v)}catch(e){}},del(k){delete MEMS[k];try{localStorage.removeItem(k)}catch(e){}}};
+  set(k,v){MEMS[k]=v;try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){delete MEMS[k];try{localStorage.removeItem(k)}catch(e){}}};
 const jget=(k,d)=>{try{return JSON.parse(LS.get(k)||'null')??d}catch(e){return d}};
 let USERS=jget(NS+'.users',[]), CUR=LS.get(NS+'.current');
 const saveUsers=()=>{LS.set(NS+'.users',JSON.stringify(USERS));CUR?LS.set(NS+'.current',CUR):LS.del(NS+'.current')};
@@ -408,7 +410,15 @@ const loadUser=id=>{const o=jget(NS+'.u.'+id,null);const x=o&&o.profile?o:fresh(
 if(CUR&&!USERS.some(u=>u.id===CUR)){CUR=null;saveUsers()}
 let S=CUR?loadUser(CUR):fresh();
 /* saves this person's data straight away, every change; sample data is never saved */
-const save=()=>{if(S.isDemo||!CUR)return;LS.set(NS+'.u.'+CUR,JSON.stringify(S));const u=USERS.find(x=>x.id===CUR);if(u&&S.profile.name&&u.name!==S.profile.name){u.name=S.profile.name;saveUsers()}};
+let saveWarned=0, wiz=null;
+/* when storage is full, drop the photo thumbnails of meals older than N days (the food, grams and
+   nutrition stay) so the newest changes can still be saved; progress photos are never touched */
+function trimMealPhotos(days){const cut=ymd(Date.now()-days*864e5);let n=0;
+  for(const d in S.meals)if(d<cut)(S.meals[d]||[]).forEach(m=>{if(m.img){delete m.img;n++}});return n}
+const save=()=>{if(S.isDemo||!CUR||(wiz&&wiz.edit))return;
+  let ok=LS.set(NS+'.u.'+CUR,JSON.stringify(S));
+  for(const days of [60,30,14,7]){if(ok)break;if(trimMealPhotos(days))ok=LS.set(NS+'.u.'+CUR,JSON.stringify(S))}
+  if(!ok){if(Date.now()-saveWarned>15000){saveWarned=Date.now();setTimeout(()=>toast('⚠️ Phone storage is full, so this change was not saved. Delete some progress photos, or copy a backup code in Health'),0)}return}const u=USERS.find(x=>x.id===CUR);if(u&&S.profile.name&&u.name!==S.profile.name){u.name=S.profile.name;saveUsers()}};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const $=id=>document.getElementById(id);
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)};
@@ -703,7 +713,7 @@ Object.keys(FOOD).forEach(n=>{const a=n.toLowerCase();ALIAS[a]=ALIAS[a]||n});
 ALIAS['rice']=ALIAS['steamed rice']=ALIAS['plain rice']=ALIAS['chawal']=ALIAS['white rice']='White rice, cooked';
 /* cooking style: fat added per 100 g and sodium factor, for dishes cooked in oil or ghee */
 const STY={light:{l:'Light oil',df:-2.5,na:0.9},home:{l:'Home-style',df:0,na:1},rest:{l:'Restaurant',df:5,na:1.3}};
-const foodOf=n=>FOOD[n]||(S&&S.foods&&S.foods[n])||null;
+const foodOf=n=>FOOD[n]||(S&&S.foods&&S.foods[n])||(typeof pending!=='undefined'&&pending&&pending.foods&&pending.foods[n])||null;
 const CONTAINERS=/katori|bowl|plate|glass|cup|handful/;
 
 const SAMPLE_PLATES=[
@@ -947,20 +957,22 @@ const num=(v,lo,hi,d=0)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo
 function showAI(o){
   if(!o||typeof o!=='object'||!Array.isArray(o.items))return scanFailed('The answer came back incomplete. Please try again.');
   if(o.is_food===false||!o.items.length)return scanFailed(String(o.photo_tip||'')||"No food found in this photo. Try again with the whole plate in view.");
-  S.foods=S.foods||{};S.calib=S.calib||{};
-  const pref=scanPref().style;
+  /* the AI only suggests: nothing it says is stored until the person taps "Log this meal" */
+  const calib=S.calib||{}, newFoods={};
+  const pref=(S.scanPref&&S.scanPref.style)||'home';
   const items=o.items.slice(0,20).map(x=>{
     const aiName=String(x.name||'Food').slice(0,60);let n=matchFood(aiName,String(x.db_match||''));
     const per={k:num(x.kcal_100g,0,900),p:num(x.protein_100g,0,90),c:num(x.carbs_100g,0,100),f:num(x.fat_100g,0,100),fi:num(x.fiber_100g,0,60),s:num(x.sugar_100g,0,100),na:num(x.sodium_mg_100g,0,6000)};
     const aiSt={light:'light',home:'home',restaurant:'rest'}[x.style];
-    if(!n){n=aiName;if(!FOOD[n])S.foods[n]={...per,e:'🍽️',u:{n:'portion',g:round5(num(x.grams,5,1500,100))},o:aiSt?1:0,ai:1}}
-    const raw=num(x.grams,5,1500,100), cal=S.calib[n], g=round5(raw*(cal?cal.r:1));
-    const st=foodOf(n).o?(S.calibSt&&S.calibSt[n])||(pref!=='home'?pref:aiSt)||'home':undefined;
+    if(!n){n=aiName;if(!FOOD[n]&&!(S.foods&&S.foods[n]))newFoods[n]={...per,e:'🍽️',u:{n:'portion',g:round5(num(x.grams,5,1500,100))},o:aiSt?1:0,ai:1}}
+    const raw=num(x.grams,5,1500,100), cal=calib[n], g=round5(raw*(cal?cal.r:1));
+    const F=FOOD[n]||(S.foods&&S.foods[n])||newFoods[n];
+    const st=F.o?(S.calibSt&&S.calibSt[n])||(pref!=='home'?pref:aiSt)||'home':undefined;
     return {n,g,aiG:raw,conf:Math.round(num(x.confidence,0,100,70)),st,src:FOOD[n]?'db':'ai',aiName,portion:String(x.portion||'').slice(0,60),cal:cal&&Math.abs(cal.r-1)>0.04?cal.r:0};
   });
   pending={img:scan.photos[0].thumb,imgs:scan.photos.map(p=>p.thumb),name:String(o.meal_name||'My meal').slice(0,60),
-    summary:String(o.summary||'').slice(0,300),hidden:(o.hidden_ingredients||[]).slice(0,6).map(s=>String(s).slice(0,80)),tip:String(o.photo_tip||'').slice(0,160),items,ai:1};
-  save();drawResult();
+    summary:String(o.summary||'').slice(0,300),hidden:(o.hidden_ingredients||[]).slice(0,6).map(s=>String(s).slice(0,80)),tip:String(o.photo_tip||'').slice(0,160),items,ai:1,foods:newFoods};
+  drawResult();
 }
 function manualPlate(){
   pending={img:scan&&scan.photos[0]?scan.photos[0].thumb:'',imgs:scan?scan.photos.map(p=>p.thumb):[],name:'My meal',items:[],manual:1};
@@ -1047,12 +1059,12 @@ function logMeal(){
   /* learn this person's portions and cooking style from their corrections */
   if(P.ai){S.calib=S.calib||{};S.calibSt=S.calibSt||{};P.items.forEach(x=>{if(x.aiG>0){const ratio=Math.min(2.5,Math.max(0.4,x.g/x.aiG)),c=S.calib[x.n]||{r:1,n:0};c.r=+((c.r*c.n+ratio)/(c.n+1)).toFixed(3);c.n=Math.min(8,c.n+1);S.calib[x.n]=c}if(x.st)S.calibSt[x.n]=x.st})}
   const items=P.items.map(({n,g,conf,st})=>({n,g,conf,st}));
+  if(P.foods)items.forEach(x=>{if(P.foods[x.n]&&!FOOD[x.n]){S.foods=S.foods||{};if(!S.foods[x.n])S.foods[x.n]=P.foods[x.n]}});
   (S.meals[today]=S.meals[today]||[]).push({name:$('plateName').value||P.name,type,img:P.img,e:(foodOf(items[0].n)||{}).e||'🍽️',n,items,note:scan&&scan.note||''});
   save(); pending=null; scan=null; $('analysis').innerHTML=''; toast('Meal logged ✓'); go('today');
 }
 
 /* ---------- onboarding: full-screen guided setup ---------- */
-let wiz=null;
 const PROG_KEYS=['exp','pace','gainPace','meals','strict'], NUM_KEYS=['pace','meals','trainDays','activity'];
 const OPT=(k,val,title,sub,on,dis)=>`<button class="opt ${on?'on':''}" ${dis?'disabled':''} data-k="${k}" data-v="${val}"><b>${title}</b><span>${sub}</span></button>`;
 const MED=[['preg','Pregnant or breastfeeding'],['diab','Diabetes'],['kid','Kidney disease'],['hbp','High blood pressure'],['ed','History of an eating disorder'],['thy','Thyroid condition'],['none','None of these']];
@@ -1064,7 +1076,8 @@ function wizSteps(){
   s.push('meals','diet','health','strict','summary');
   return s;
 }
-function startWizard(i=0,edit){wiz={i,edit:!!(edit&&CUR&&!S.isDemo)};$('onboard').classList.add('show');renderWizard()}
+/* "Redo my setup" edits a copy: nothing is stored until "Start my plan", and Cancel puts everything back */
+function startWizard(i=0,edit){wiz={i,edit:!!(edit&&CUR&&!S.isDemo)};if(wiz.edit)wiz.snap=JSON.stringify(S);$('onboard').classList.add('show');renderWizard()}
 function healthyRange(h){const m=(h/100)**2;return [r1(18.5*m),r1(24.9*m)]}
 function renderWizard(){
   const steps=wizSteps(), st=steps[wiz.i], p=S.profile, P=prog();
@@ -1167,7 +1180,7 @@ function renderWizard(){
     ${body}
     <div class="row ob-nav">${wiz.i?'<button class="btn ghost" onclick="wizMove(-1)">Back</button>':''}
       <button class="btn" id="wNext" onclick="wizMove(1)">${st==='welcome'?'Get started →':last?'Start my plan ✓':'Next'}</button></div>
-    ${st==='welcome'&&CUR&&!S.isDemo&&S.program&&S.program.done?'<button class="linkbtn" onclick="closeWizard()">Cancel</button>':''}
+    ${wiz.edit?'<button class="linkbtn" onclick="cancelWizard()">Cancel, keep my current plan</button>':st==='welcome'&&CUR&&!S.isDemo&&S.program&&S.program.done?'<button class="linkbtn" onclick="closeWizard()">Cancel</button>':''}
     ${st==='welcome'?'<button class="linkbtn" style="margin-top:18px" onclick="exploreDemo()">👀 Just looking? Explore every page with sample data</button>':''}
   </div>`;
   if(st==='about')$('w_sex').value=p.sex||'m';
@@ -1179,7 +1192,7 @@ function renderWizard(){
     (PROG_KEYS.includes(k)?S.program:p)[k]=v; save();
   });
   O.querySelectorAll('[data-uid]').forEach(b=>b.onclick=()=>switchUser(b.dataset.uid));
-  O.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{p.goal=b.dataset.g;p._name=$('w_name').value;save();renderWizard();$('w_name').value=p._name});
+  O.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{p.goal=b.dataset.g;const nm=$('w_name').value;save();renderWizard();$('w_name').value=nm});
   O.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{p.units=b.dataset.u;O.querySelectorAll('[data-u]').forEach(x=>x.classList.toggle('on',x===b));save()});
   O.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{p.trainDays=+b.dataset.d;O.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x===b));save()});
   O.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{let m=p.med||[];const k=b.dataset.m;
@@ -1228,12 +1241,16 @@ function wizMove(d){
   }
   save();
   if(d>0&&wiz.i===steps.length-1){
-    Object.assign(S.program,{done:true,calAdj:0,start:{d:today,kg:+p.weight}});
-    S.weights=S.weights.filter(x=>x.d!==today);S.weights.push({d:today,kg:+p.weight});
-    save();closeWizard();toast(`Welcome, ${p.name}! Your plan is ready ✓`);go('plan');return;
+    const old=wiz.edit?JSON.parse(wiz.snap):null;
+    /* redoing setup keeps the program start, weekly check-in changes and weigh-in history unless the goal changed */
+    if(old&&old.program&&old.program.done&&old.profile.goal===p.goal)S.program.done=true;
+    else Object.assign(S.program,{done:true,calAdj:0,start:{d:today,kg:+p.weight},ckWeek:null,ckAdj:0});
+    if(!old||+old.profile.weight!==+p.weight){S.weights=S.weights.filter(x=>x.d!==today);S.weights.push({d:today,kg:+p.weight})}
+    wiz.edit=false;save();closeWizard();toast(`Welcome, ${p.name}! Your plan is ready ✓`);go('plan');return;
   }
   wiz.i=Math.max(0,Math.min(wizSteps().length-1,wiz.i+d));renderWizard();
 }
+function cancelWizard(){if(wiz&&wiz.edit){S=JSON.parse(wiz.snap);S.profile=Object.assign({},DEF.profile,S.profile)}wiz=null;$('onboard').classList.remove('show');render();toast('No changes made')}
 function closeWizard(){wiz=null;$('onboard').classList.remove('show');if(prog().done)render()}
 function switchGoal(g){
   const p=S.profile; if(p.goal===g)return;
@@ -1302,7 +1319,11 @@ function buildDay(c){
   return Object.entries(sp).map(([t,k],i)=>solveMeal(t,k,1/n,(S.planSeed||0)+i*2,c));
 }
 function shufflePlan(){S.planSeed=(S.planSeed||0)+1;save();renderPlan()}
-function applyAdj(v){S.program.calAdj=(S.program.calAdj||0)+v;save();toast(`Target ${v>0?'+':''}${v} kcal applied`);render()}
+const weekKey=()=>{const d=new Date(),dow=(d.getDay()+6)%7;return ymd(d-dow*864e5)};
+function applyAdj(v,once){if(S.isDemo)return toast('Sample data: nothing is changed');
+  if(once&&S.program.ckWeek===weekKey())return toast('Already applied this week');
+  S.program.calAdj=(S.program.calAdj||0)+v;if(once){S.program.ckWeek=weekKey();S.program.ckAdj=v}save();toast(`Target ${v>0?'+':''}${v} kcal applied`);render()}
+function undoAdj(){const P=S.program;if(P.ckWeek!==weekKey())return;P.calAdj=(P.calAdj||0)-(P.ckAdj||0);P.ckWeek=null;P.ckAdj=0;save();toast('Change undone');render()}
 
 /* ---------- program: goal page ---------- */
 function avg(arr){return arr.length?arr.reduce((a,x)=>a+x.kg,0)/arr.length:null}
@@ -1422,7 +1443,8 @@ function renderPlan(){
     <h3>Weekly check-in</h3>
     <div class="tip">${ck.msg}</div>
     ${(()=>{const a=adaptiveTDEE();return a?`<div class="tip">📈 <b>Your measured burn: ${a.tdee} kcal/day</b> (formula said ${c.tdee}). Based on ${a.n} days of logged food (avg ${a.intake} kcal) and your weight trend (${(a.slope*7).toFixed(2)} kg/week). ${Math.abs(a.tdee-c.tdee)>150?`<a style="color:var(--brand);cursor:pointer" onclick="applyAdj(${Math.round((a.tdee-c.tdee)/10)*10-(S.program.calAdj||0)})">Use measured burn →</a>`:'Formula matches reality ✓'}</div>`:`<div class="tip">📈 <b>Adaptive burn</b> unlocks after 10 days of meal logging + 8 weigh-ins. It learns your real metabolism from your data, like MacroFactor.</div>`})()}
-    ${ck.adj?`<button class="btn" onclick="applyAdj(${ck.adj})">Apply ${ck.adj>0?'+':''}${ck.adj} kcal to my target</button>`:''}
+    ${S.program.ckWeek===weekKey()?`<div class="row between"><span class="pill">✓ ${S.program.ckAdj>0?'+':''}${S.program.ckAdj} kcal applied this week</span><button class="linkbtn" style="width:auto;margin:0" onclick="undoAdj()">Undo</button></div>`
+      :ck.adj?`<button class="btn" onclick="applyAdj(${ck.adj},1)">Apply ${ck.adj>0?'+':''}${ck.adj} kcal to my target</button><p class="small muted" style="margin:6px 0 0;text-align:center">Only changes your target if you tap it.</p>`:''}
   </div>
 
   <div class="card">
@@ -1751,16 +1773,19 @@ let woTab='plan', woDay=null, libF={m:'all',eq:'all',q:''};
 function woSeg(t){woTab=t;renderWorkouts()}
 function renderWorkouts(){
   const tabs=[['plan','Program'],['lib','Exercises'],['prog','Progress'],['custom','Log own']];
+  if(S.active)tabs[0][1]='Workout';
   $('woSeg').innerHTML=tabs.map(([k,l])=>`<button class="${woTab===k?'on':''}" onclick="woSeg('${k}')">${l}</button>`).join('');
   const now=new Date(), dow=(now.getDay()+6)%7;
   $('weekDots').innerHTML=['M','T','W','T','F','S','S'].map((l,i)=>{const d=ymd(now-(dow-i)*864e5);const hit=(S.workouts[d]||[]).some(w=>w.done)||(S.sessions||[]).some(s=>s.d===d);return `<div class="day ${hit?'hit':''} ${i===dow?'today':''}">${l}<i></i></div>`}).join('');
   $('woStreak').textContent=streak()+' day streak';
   const V=$('woView');
-  if(S.active){V.innerHTML=sessionView();return}
+  /* during a workout the Program tab shows the live session; the other tabs still open, with a way back */
+  if(S.active&&woTab==='plan'){V.innerHTML=sessionView();return}
+  const back=S.active?`<div class="tip row between" style="align-items:center"><span>🏋️ <b>${esc(S.active.day)}</b> is in progress</span><button class="btn sm" style="width:auto" onclick="woSeg('plan')">Resume</button></div>`:'';
   if(woTab==='plan')V.innerHTML=planView();
-  if(woTab==='lib')V.innerHTML=libView();
-  if(woTab==='prog')V.innerHTML=progView();
-  if(woTab==='custom')V.innerHTML=customView();
+  if(woTab==='lib')V.innerHTML=back+libView();
+  if(woTab==='prog')V.innerHTML=back+progView();
+  if(woTab==='custom')V.innerHTML=back+customView();
 }
 function streak(){let n=0;for(let i=0;i<365;i++){const d=ymd(Date.now()-i*864e5);const act=(S.meals[d]||[]).length||(S.sessions||[]).some(s=>s.d===d)||(S.workouts[d]||[]).some(w=>w.done);if(act)n++;else if(i>0)break}return n}
 function planView(){
@@ -1929,17 +1954,23 @@ function renderHealth(){aiStateTxt();if(window.NOURISH_ARTIFACT&&$("aiCard"))$("
   const pts=W.map((x,i)=>`${X(i)},${Y(x.kg)}`).join(' ');
   $('wChart').innerHTML=`<line x1="0" x2="340" y1="${Y(p.goalW)}" y2="${Y(p.goalW)}" stroke="var(--brand)" stroke-dasharray="4 4"/><text x="336" y="${Y(p.goalW)-4}" text-anchor="end" font-size="10" fill="var(--brand)">goal ${p.goalW} kg</text>
     <polyline points="${pts}" fill="none" stroke="var(--protein)" stroke-width="2.5" stroke-linejoin="round"/>${W.length?`<circle cx="${X(W.length-1)}" cy="${Y(W.at(-1).kg)}" r="4" fill="var(--protein)"/>`:''}`;
-  $('photoGrid').innerHTML=S.photos.length?S.photos.slice(-6).reverse().map(x=>`<div style="background-image:url(${x.img})">${x.d.slice(5)}</div>`).join(''):'<p class="small muted" style="grid-column:1/-1">No progress photos yet.</p>';
+  $('photoGrid').innerHTML=S.photos.length?S.photos.map((x,i)=>[x,i]).slice(-6).reverse().map(([x,i])=>`<div style="background-image:url(${x.img});position:relative">${x.d.slice(5)}<button aria-label="Delete photo" onclick="delPhoto(${i})" style="position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:14px;line-height:24px;padding:0;cursor:pointer">×</button></div>`).join(''):'<p class="small muted" style="grid-column:1/-1">No progress photos yet.</p>';
 }
 function saveProfile(){
-  const p=S.profile;
-  ['name','dob','sex','email','height','weight','goalW','bf','waist','neck','hips','sleep','steps','trainDays','diet','allergy','likes','medical'].forEach(k=>{const v=$(k).value;p[k]=['name','dob','email','sex','diet','allergy','likes','medical'].includes(k)||v===''?v:+v});
-  if(p.steps)p.activity=stepsToAct(p.steps);
-  if(p.dob)p.age=Math.floor((Date.now()-new Date(p.dob))/(365.25*864e5));
+  if(S.isDemo)return toast('Sample data: exit it to edit your own profile');
+  const p=Object.assign({},S.profile);
+  ['name','dob','sex','email','height','weight','goalW','bf','waist','neck','hips','sleep','steps','trainDays','diet','allergy','likes','medical'].forEach(k=>{const v=$(k).value;p[k]=['name','dob','email','sex','diet','allergy','likes','medical'].includes(k)||v===''?(typeof v==='string'?v.trim():v):+v});
+  if(!p.name)return toast('Please enter your name');
+  const ex=findUser(p.name);if(ex&&ex.id!==CUR)return toast('Someone on this phone already uses that name');
+  if(!p.height||!p.weight||!p.goalW)return toast('Height, weight and goal weight are required');
+  if(p.height<120||p.height>230||p.weight<30||p.weight>300)return toast('Please check height and weight');
+  if(p.dob){const age=Math.floor((Date.now()-new Date(p.dob))/(365.25*864e5));if(!(age>=13&&age<=100))return toast('Please check your date of birth');p.age=age}
   if(p.goal==='lose'&&p.goalW>=p.weight)return toast('Goal weight must be below current weight for weight loss');
   if(p.goal==='gain'&&p.goalW<=p.weight)return toast('Goal weight must be above current weight for muscle gain');
-  save(); toast('Plan recalculated ✓'); render();
+  if(p.steps)p.activity=stepsToAct(p.steps);
+  S.profile=p; save(); toast('Plan recalculated ✓'); render();
 }
+function delPhoto(i){if(!S.photos[i])return;ask('Delete this progress photo?',()=>{S.photos.splice(i,1);save();renderHealth();toast('Photo deleted')})}
 function logWeight(){
   const v=+$('newWeight').value; if(!v||v<30||v>300) return toast('Enter your weight in kg (30–300)');
   S.weights=S.weights.filter(x=>x.d!==today); S.weights.push({d:today,kg:v}); S.profile.weight=v;
@@ -1989,12 +2020,22 @@ function backupCode(){return btoa(unescape(encodeURIComponent(JSON.stringify(S))
 async function copyBackup(){if(S.isDemo)return toast('Exit sample data first');const c=backupCode();try{await navigator.clipboard.writeText(c);toast('Backup code copied. Paste it somewhere safe')}catch(e){$('bkBox').value=c;$('bkBox').select();toast('Select all and copy the code in the box')}}
 function restoreBackup(){const v=$('bkBox').value.trim();if(!v)return toast('Paste a backup code first');let o;try{o=JSON.parse(decodeURIComponent(escape(atob(v))))}catch(e){return toast('That backup code is not valid')}
   if(!o||!o.profile||!o.profile.name)return toast('That backup code is not valid');
-  ask(`Restore ${o.profile.name}'s data on this phone?`,()=>{const ex=findUser(o.profile.name);const id=ex?ex.id:newId();if(!ex)USERS.push({id,name:o.profile.name});CUR=id;delete o.isDemo;S=o;S.profile=Object.assign({},DEF.profile,S.profile);saveUsers();save();demoBar();$('bkBox').value='';closeWizard();go('today');render();toast('Restored ✓')})}
+  const ex0=findUser(o.profile.name);
+  ask(ex0?`${o.profile.name} already has a profile on this phone. Replace it with the data in this backup code? Their current data on this phone will be overwritten.`:`Restore ${o.profile.name}'s data on this phone?`,()=>{const ex=findUser(o.profile.name);const id=ex?ex.id:newId();if(!ex)USERS.push({id,name:o.profile.name});CUR=id;delete o.isDemo;S=o;S.profile=Object.assign({},DEF.profile,S.profile);saveUsers();save();demoBar();$('bkBox').value='';closeWizard();go('today');render();toast('Restored ✓')})}
 
 /* ---------- boot ---------- */
 function render(){if(!prog().done)return;renderToday();renderPlan();renderWorkouts();renderHealth()}
-setInterval(()=>{const c=$('sessClock');if(c&&S.active&&!restT){const s=Math.floor((Date.now()-S.active.start)/1000);c.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}},1000);
+setInterval(()=>{rollDay();const c=$('sessClock');if(c&&S.active&&!restT){const s=Math.floor((Date.now()-S.active.start)/1000);c.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}},1000);
 $('clock').textContent=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}).replace(/\s?[AP]M/,'');
+/* Nourish open in two tabs or windows: pick up the other one's changes instead of overwriting them later */
+window.addEventListener('storage',e=>{
+  if(e.key===NS+'.users')USERS=jget(NS+'.users',[]);
+  if(!CUR||S.isDemo||e.key!==NS+'.u.'+CUR)return;
+  if(e.newValue==null){CUR=null;S=fresh();demoBar();startWizard(0);return}
+  if(wiz&&wiz.edit)return;
+  S=loadUser(CUR);if(prog().done)render();
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)rollDay()});
 if(BOOT.demo)loadDemo();demoBar();
 go(BOOT.tab||'today');
 if(!prog().done)startWizard(0);
