@@ -18,10 +18,15 @@ All data stays on the device (localStorage). Works offline after the first visit
 2. iPhone: Share → **Add to Home Screen**. Android: menu → **Install app**.
 
 ## Food scanner AI
-Photo scanning calls Claude (`claude-opus-5-5`) directly from the phone with the person's own API key:
-Health → **Food scanner AI** → paste a key from platform.claude.com/settings/keys. The key is stored only on that phone,
-is not included in backup codes, and is sent only to Anthropic. Each scan costs roughly 5–10 US cents.
-Without a key you can still pick dishes yourself. Inside the Claude artifact version, scanning uses the viewer's Claude account instead.
+Photo scanning uses Claude (`claude-opus-5-5`) through the **Nourish scan server** in `proxy/`, a small
+Cloudflare Worker that keeps the Claude API key as a Cloudflare secret, never in this app.
+Setup steps: [proxy/README.md](proxy/README.md). Until the worker's address is set in `SCAN_API`
+in `index.html`, a person can still paste their own key under Health → Food scanner AI
+(kept only on that phone), or pick dishes by hand. Inside the Claude artifact version, scanning uses the viewer's Claude account.
+
+Photo estimates are never exact (hidden oil, depth of a bowl, mixed dishes), so every scan is a
+suggestion: portions in rotis and katoris can be fixed with − +, dishes changed or added, and
+"Analyse again" takes a note. Nourish learns each person's usual portions from their fixes.
 
 ## Files
 | File | Purpose |
@@ -31,6 +36,7 @@ Without a key you can still pick dishes yourself. Inside the Claude artifact ver
 | `sw.js` | offline support |
 | `icons/` | home-screen icons |
 | `pages.html` | every screen side by side as live phones |
+| `proxy/` | the scan server (Cloudflare Worker) that holds the Claude API key |
 | `vendor/anthropic-sdk-1.13.0.mjs` | Anthropic TypeScript SDK 1.13.0 (MIT), bundled for the browser; loaded only when a photo is scanned |
 
 Not medical advice. Check targets with a doctor or dietitian, especially with medical conditions.
