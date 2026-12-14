@@ -360,11 +360,14 @@
     </div>
     <div class="card" id="aiCard">
       <h3>Food scanner AI</h3>
-      <p class="small muted" style="margin:-4px 0 10px">Photo scanning uses Claude. Paste your own Claude API key to switch it on. Each scan costs about 5–10 US cents on your Anthropic account.</p>
       <div id="aiState" class="small" style="margin-bottom:8px"></div>
+      <p class="small muted" id="aiServerTxt" style="margin:0 0 10px;display:none">Meal photos are analysed by Claude (Anthropic’s AI) through the Nourish scanner. Nothing to set up. Photos are sent only to analyse the meal and are not stored on the server.</p>
+      <details id="aiKeyBox"><summary id="aiKeySum" style="cursor:pointer;color:var(--brand);font-weight:600;margin-bottom:8px">Use my own Claude API key</summary>
+      <p class="small muted" style="margin:0 0 10px">Paste your own Claude API key to scan on your own Anthropic account. Each scan costs about 5–10 US cents.</p>
       <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" style="font-size:16px">
       <div class="row" style="margin-top:8px"><button class="btn sm" style="flex:1" onclick="saveAiKey()">Save key</button><button class="btn sm ghost" style="flex:1" onclick="removeAiKey()">Remove key</button></div>
       <p class="small muted" style="margin:10px 0 0">Make a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:var(--brand)">platform.claude.com/settings/keys</a>. The key stays on this phone, is shared by every profile here, is never put in backup codes, and is sent only to Anthropic. Anyone using this phone can scan on your account, so remove it before lending the phone.</p>
+      </details>
     </div>
     <p class="demo-note">Not medical advice. Check targets with a doctor or dietitian, especially with medical conditions.</p>
   </section>
@@ -785,17 +788,23 @@ function delMeal(i){S.meals[today].splice(i,1);save();renderToday()}
 /* ---------- food scanner ----------
    Photos -> Claude vision -> each food matched to the food table -> portions and
    oil level calibrated to this person -> editable result -> logged.
-   Two ways to reach Claude: inside a Claude artifact the viewer's own Claude
-   (claude.use("sample")); on the website, the person's own Anthropic API key,
-   kept on this phone only. */
+   Three ways to reach Claude: inside a Claude artifact the viewer's own Claude
+   (claude.use("sample")); a person's own Anthropic API key if they saved one on
+   this phone; otherwise the Nourish scan server (proxy/ in the repo), which holds
+   the API key on Cloudflare so it is never in this file. */
 let pending=null, scan=null;
 const MAX_PHOTOS=3;
 const SAMPLE_P=(window.claude&&typeof window.claude.use==='function')?window.claude.use('sample').catch(()=>null):Promise.resolve(null);
+/* the Nourish scan server (a Cloudflare Worker). The address is public; the API key is not in it.
+   Empty until the worker is deployed: see proxy/README.md */
+const SCAN_API='';
+const serverOK=()=>!window.NOURISH_ARTIFACT&&/^https:\/\//.test(SCAN_API);
 const keyOK=()=>!window.NOURISH_ARTIFACT&&/^sk-ant-/.test(LS.get(NS+'.aikey')||'');
 async function aiEngine(){
   const s=await Promise.race([SAMPLE_P,new Promise(r=>setTimeout(()=>r(null),3000))]);
   if(s){const lim=await s.limits().catch(()=>null);if(lim&&lim.images)return {kind:'claude',s,lim}}
   if(keyOK())return {kind:'key'};
+  if(serverOK())return {kind:'server'};
   return null;
 }
 const round5=g=>Math.max(5,Math.round(g/5)*5);
@@ -833,8 +842,8 @@ async function drawStage(){
     <label class="f">Anything the photo can't show? (optional)</label>
     <input id="scanNote" value="${esc(scan.note||'')}" placeholder="e.g. 2 more rotis, cooked in mustard oil, half the rice">
     ${eng?`<button class="btn" style="margin-top:14px" onclick="runScan()">🔍 Analyse with AI</button>
-      <p class="small muted" style="margin:8px 0 0;text-align:center">${eng.kind==='claude'?'Uses Claude on your Claude account':'Uses Claude with your API key'} · takes about 20–40 s</p>`
-     :`<div class="tip" style="margin-top:12px">AI food recognition isn't connected on this phone yet. ${window.NOURISH_ARTIFACT?'Allow Claude when asked, or open Nourish inside Claude.':'Add your Claude API key in Health → Food scanner AI.'} You can still pick the dishes yourself.</div>
+      <p class="small muted" style="margin:8px 0 0;text-align:center">${{claude:'Uses Claude on your Claude account',key:'Uses Claude with your API key',server:'Analysed by Claude, Anthropic’s AI'}[eng.kind]} · takes about 20–40 s</p>`
+     :`<div class="tip" style="margin-top:12px">AI food recognition isn't switched on yet. ${window.NOURISH_ARTIFACT?'Allow Claude when asked, or open Nourish inside Claude.':'Add your Claude API key in Health → Food scanner AI.'} You can still pick the dishes yourself.</div>
       ${window.NOURISH_ARTIFACT?'':`<button class="btn" style="margin-top:8px" onclick="go('health');setTimeout(()=>$('aiCard').scrollIntoView({block:'center'}),80)">Connect AI</button>`}`}
     <button class="btn ghost" style="margin-top:8px" onclick="manualPlate()">Pick dishes myself</button>
   </div>`;
@@ -890,7 +899,7 @@ async function runScan(){
   const steps=['Looking at your plate…','Finding each dish…','Estimating portions…','Checking oil, ghee and gravy…','Matching the food table…'];
   const iv=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);if(!$('scanSec')){clearInterval(iv);return}$('scanSec').textContent=s+' s';$('scanTxt').textContent=steps[Math.min(steps.length-1,Math.floor(s/6))]},500);
   try{
-    const out=eng.kind==='claude'?await scanViaClaude(eng,ctl):await scanViaKey(ctl);
+    const out=eng.kind==='claude'?await scanViaClaude(eng,ctl):eng.kind==='server'?await scanViaServer(ctl):await scanViaKey(ctl);
     clearInterval(iv);if(ctl.signal.aborted)return;
     showAI(out);
   }catch(e){clearInterval(iv);
@@ -911,12 +920,29 @@ async function scanViaClaude(eng,ctl){
     session_expired:'Please sign in to Claude again.',sampling_disabled:'Claude is not available on this account.',images_unavailable:"Photos can't be sent to Claude here."};
     if(e&&e.code==='cancelled')throw e;throw fail(m[e&&e.code]||'Claude could not be reached. Check your connection and try again.')}
 }
+const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+/* the server owns the instructions; the app sends only the photos and facts about the meal */
+async function scanViaServer(ctl){
+  const p=S.profile||{}, context={meal:document.querySelector('#mealType .on')?.dataset.v||'Meal',sex:p.sex,age:p.age,diet:p.diet,
+    style:scanPref().style,note:String(scan.note||'').slice(0,300),table:Object.keys(FOOD).filter(k=>FOOD[k].ind||FOOD[k].u)};
+  const photos=[];for(const ph of scan.photos)photos.push(await toB64(ph.blob));
+  const t=setTimeout(()=>ctl.abort('timeout'),130000);
+  let r,o;
+  try{r=await fetch(SCAN_API.replace(/\/+$/,'')+'/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({photos,context}),signal:ctl.signal})}
+  catch(e){clearTimeout(t);
+    if(ctl.signal.aborted&&ctl.signal.reason==='timeout')throw fail('The analysis took too long. Please try again.');
+    if(ctl.signal.aborted)throw Object.assign(new Error('cancelled'),{code:'cancelled'});
+    throw fail('No connection to the scanner. Check your internet and try again.')}
+  clearTimeout(t);
+  try{o=await r.json()}catch(e){throw fail('The scanner sent back something unreadable. Please try again.')}
+  if(!r.ok||!o||!o.ok)throw fail(String(o&&o.message||'The scanner could not analyse this photo. Please try again.').slice(0,200));
+  return o.result;
+}
 let SDK=null;
 async function scanViaKey(ctl){
   if(!SDK){try{SDK=(await import('./vendor/anthropic-sdk-1.13.0.mjs')).default}catch(e){throw fail("Couldn't load the AI module. Check your internet connection.")}}
   const Anthropic=SDK;
   const client=new Anthropic({apiKey:LS.get(NS+'.aikey'),dangerouslyAllowBrowser:true,maxRetries:1,timeout:120000});
-  const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
   const content=[];for(const p of scan.photos)content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await toB64(p.blob)}});
   content.push({type:'text',text:scanPrompt()});
   const req={model:'claude-opus-5-5',max_tokens:16000,messages:[{role:'user',content}],
@@ -2012,7 +2038,9 @@ function resetApp(){ask(`Delete ${S.profile.name?S.profile.name+"'s":'this'} pro
 function doReset(){if(CUR){LS.del(NS+'.u.'+CUR);USERS=USERS.filter(u=>u.id!==CUR)}CUR=null;saveUsers();S=fresh();demoBar();closeSheet&&closeSheet();go('today');startWizard(0)}
 function exploreDemo(){loadDemo();demoBar();closeWizard();go('today');toast('Sample data: just looking, nothing is saved')}
 function exitDemo(){S=CUR?loadUser(CUR):fresh();demoBar();if(prog().done){go('today');render()}else startWizard(0)}
-function aiStateTxt(){const el=$('aiState');if(!el)return;el.innerHTML=keyOK()?'<span class="pill">✓ Scanner AI connected on this phone</span>':'<span class="pill warn">Not connected</span>'}
+function aiStateTxt(){const el=$('aiState');if(!el)return;const srv=serverOK();
+  el.innerHTML=keyOK()?'<span class="pill">✓ Scanner AI on, using your own key</span>':srv?'<span class="pill">✓ Scanner AI on</span>':'<span class="pill warn">Not connected</span>';
+  $('aiServerTxt').style.display=srv?'':'none';if(!srv)$('aiKeyBox').open=true}
 function saveAiKey(){const v=$('aiKey').value.trim();if(!/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(v))return toast('That does not look like a Claude API key (starts with sk-ant-)');LS.set(NS+'.aikey',v);$('aiKey').value='';aiStateTxt();toast('Saved. Scan a meal to try it')}
 function removeAiKey(){LS.del(NS+'.aikey');aiStateTxt();toast('Key removed from this phone')}
 function demoBar(){const b=$('demoBar');if(b)b.style.display=S.isDemo?'flex':'none'}

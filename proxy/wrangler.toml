@@ -1,0 +1,22 @@
+# Cloudflare Worker that analyses meal photos with Claude for Nourish.
+# The Claude API key is NOT in this file. Add it in the Cloudflare dashboard:
+# Worker → Settings → Variables and Secrets → Add → Secret → ANTHROPIC_API_KEY
+name = "nourish-scan"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Web pages allowed to call this worker (comma separated). capacitor:// and
+# ionic:// are what an iPhone app wrapper uses, for the App Store version later.
+ALLOWED_ORIGINS = "https://zulkharnain4510.github.io,capacitor://localhost,ionic://localhost"
+MODEL = "claude-opus-5-5"
+
+# At most 6 scans a minute from one internet address (stops runaway costs).
+[[ratelimits]]
+name = "SCAN_LIMIT"
+namespace_id = "4510"
+
+  [ratelimits.simple]
+  limit = 6
+  period = 60
